@@ -1,9 +1,9 @@
 # Roadmap
 
 ## Conversões por Área — conciliação 2026 (30/11/2026)
-- [ ] Recuperar pagamentos Stripe ausentes de janeiro a abril sem duplicar assinaturas
-- [ ] Corrigir novas vendas, recuperações e trocas com evidência histórica Metabase/Stripe, incluindo migrações Vindi
-- [ ] Validar conciliação mensal, reexecução e painel com dados reais
+- [x] Incluir vendas e recuperações da lista oficial do Metabase ausentes no painel (465, nov/2025–nov/2026)
+- [x] Reclassificar 320 cobranças pela lista do Metabase (renovações deixam de ser venda nova)
+- [x] Conciliação mensal por cliente: contagens batem com o Metabase (diferença só de BPO avulso/cross-sell)
 
 ## Metas Estratégicas — NET MRR por origem (30/10/2026)
 - [x] Reproduzir Yampa com crescimento positivo e NET negativo; comparar fotos mensais e fluxos

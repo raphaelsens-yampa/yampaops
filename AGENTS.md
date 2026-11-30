@@ -35,4 +35,5 @@
 - Campaign pacing trend = declared `campaign_projections` spread over remaining campaign business days (Geral adds the auto non-campaign trend), so plans drive trend and cards.
 - Weekly report exports share one section list (`weeklyExport.ts`).
 
+- New/recovered sale classification follows the Metabase novos pagantes/recuperados list (per e-mail and month); other paid charges of the same client are renewals and missing entries get synthetic `metabase:`/`4blue:` rows, because Metabase is the company's primary source.
 - Vindi sales: `vindi-sync` writes paid bills/cancellations into `stripe_conversions`/`stripe_churn_events` (`vindi_*` ids), so panels consolidate both gateways.
