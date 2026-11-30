@@ -16,7 +16,7 @@
 - Planejamento de Campanhas prevê a partir dos realizados do Histórico de Campanhas (investimento líquido, conversão, MRR, LTV/CAC): Esperado = média, Otimista/Pessimista = quartis 75/25.
 - OnePage Diretoria reads only in-system data (Metas Estratégicas company aggregates/goals, daily snapshots, pre-churn, conversions); no static or externally generated data, so it never goes stale.
 - Conversions count only when `stripe_conversions.payment_status = 'paid'` (set by stripe-webhook and the daily stripe-payment-reconcile job via `_shared/paymentStatus.ts`), so subscriptions created with failed/pending first payments never inflate any panel.
-- Origin filters (Yampa/4blue) read each customer's or sale's own origin: monthly via `origin_monthly_realized`, closed tactical days via `origin_daily_shares` (active-paying base), Stripe/low-touch sales via `stripeConversionOrigin` (unmarked Stripe = Yampa); `metas_price_daily` stopped tagging origin and must not be used for it.
+- Origin filters (Yampa/4blue) use each customer's own origin (`origin_monthly_realized`, `origin_daily_shares`, `stripeConversionOrigin`; unmarked Stripe = Yampa); never `metas_price_daily`.
 - Resultado Projetado = foto oficial do Metabase do dia da consulta (`metas_snapshot_diario` total_mrr/ativos; origens rateadas pela última foto por cliente) + conversões pagas/recuperações desde a foto + média diária de vendas novas pagas dos últimos 5 dias úteis anteriores a hoje − pré-churn até amanhã (excluindo recuperados/retidos/pagos), via função pura testada; leituras com fetchAllPaged.
 - Tabelas com controles de coluna mantêm ordenação, filtros por coluna e reordenação em helpers puros testados junto ao componente, e guardam a ordem e as colunas ocultas no navegador, para que os controles se repitam iguais em qualquer tela.
 - Tactical recovered MRR is reconciled per client against the active-paying snapshot before the recovery date; clients already in that base only preserve MRR and are excluded from the period MRR total, keeping it aligned with official MRR growth.
@@ -34,6 +34,5 @@
 - RD Station CRM deals sync (`rd-crm-sync`, hourly, one invocation per pipeline) into the existing `ac_funnel_*` tables tagged `crm_source='rd'`, so screens read ActiveCampaign history plus RD without separate code paths.
 - Campaign pacing trend = declared `campaign_projections` spread over remaining campaign business days (Geral adds the auto non-campaign trend), so plans drive trend and cards.
 - Weekly report exports share one section list (`weeklyExport.ts`).
-
-- New/recovered sale classification follows the Metabase novos pagantes/recuperados list (per e-mail and month); other paid charges of the same client are renewals and missing entries get synthetic `metabase:`/`4blue:` rows, because Metabase is the company's primary source.
+- New/recovered sales follow the Metabase novos pagantes/recuperados list per e-mail+month (other charges = renewal; missing = synthetic `metabase:`/`4blue:` rows): Metabase is the primary source.
 - Vindi sales: `vindi-sync` writes paid bills/cancellations into `stripe_conversions`/`stripe_churn_events` (`vindi_*` ids), so panels consolidate both gateways.
