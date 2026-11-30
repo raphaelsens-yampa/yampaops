@@ -570,20 +570,26 @@ Deno.serve(async (req) => {
   let previousMrr = 0;
   let previousPriceId: string | null = null;
   let previousConversionId: string | null = null;
+  let classificationEvidence: string | null = null;
+  let classifiedReactivation = false;
   try {
-    const { data: cls } = await supabase.rpc("classify_stripe_conversion", {
+    const { data: cls, error: classificationError } = await supabase.rpc("classify_stripe_conversion_at", {
       p_customer_id: customerId,
       p_email: normEmail,
       p_price_id: priceId,
       p_mrr: convMrr,
       p_self_id: existingRow?.id ?? null,
+      p_at: finalConvertedAt,
     });
+    if (classificationError) throw classificationError;
     const row = Array.isArray(cls) ? cls[0] : cls;
     if (row) {
       conversionType = row.conversion_type ?? "new";
       previousMrr = Number(row.previous_mrr ?? 0);
       previousPriceId = row.previous_price_id ?? null;
       previousConversionId = row.previous_conversion_id ?? null;
+      classificationEvidence = row.evidence ?? null;
+      classifiedReactivation = row.is_reactivation === true;
     }
   } catch (err) {
     console.error("classify_stripe_conversion failed:", err);
@@ -642,7 +648,7 @@ Deno.serve(async (req) => {
         const gapMs = convTs - referenceMs;
         const gapMonthsActual = gapMs / (1000 * 60 * 60 * 24 * 30.44);
         const hasCanceledSignal = canceledEndedAtMs !== null;
-        if ((hasCanceledSignal || lastPaidBeforeMs !== null) && gapMonthsActual >= gapMonths) {
+        if (hasCanceledSignal && gapMonthsActual >= gapMonths) {
           isReactivation = true;
           conversionType = "new"; // força nova venda
         }
@@ -650,6 +656,15 @@ Deno.serve(async (req) => {
     } catch (err) {
       console.error("reactivation detection failed:", err);
     }
+  }
+
+  // Official active/recovered evidence takes precedence over approximate invoice gaps.
+  if (classificationEvidence && !['first_paid_subscription','earlier_paid_conversion'].includes(classificationEvidence)) {
+    isReactivation = classifiedReactivation;
+    conversionType = classifiedReactivation ? 'new' : previousMrr <= 0 ? 'new' : classificationEvidence === 'metabase_regular' ? 'renewal' : convMrr > previousMrr ? 'upsell' : convMrr < previousMrr ? 'downgrade' : 'renewal';
+  } else if (classifiedReactivation) {
+    isReactivation = true;
+    conversionType = 'new';
   }
 
   // ─── Resolução do vendedor: ÚNICA fonte = Mapa de Preços (commission_price_map) ───

@@ -7037,6 +7037,25 @@ export type Database = {
           previous_price_id: string
         }[]
       }
+      classify_stripe_conversion_at: {
+        Args: {
+          p_at: string
+          p_customer_id: string
+          p_email: string
+          p_evidence_until?: string
+          p_mrr: number
+          p_price_id: string
+          p_self_id?: string
+        }
+        Returns: {
+          conversion_type: string
+          evidence: string
+          is_reactivation: boolean
+          previous_conversion_id: string
+          previous_mrr: number
+          previous_price_id: string
+        }[]
+      }
       close_ativos_pagantes_month: { Args: { p_month?: string }; Returns: Json }
       commission_month_locked: { Args: { p_month: string }; Returns: boolean }
       cs_match_rules: {
@@ -7124,6 +7143,15 @@ export type Database = {
         }[]
       }
       publish_service_pricing: { Args: { p_version: Json }; Returns: Json }
+      reconciled_conversion_kind: {
+        Args: {
+          p_mrr: number
+          p_official: string
+          p_previous: number
+          p_reactivation: boolean
+        }
+        Returns: string
+      }
       refresh_metabase_monthly_agg: {
         Args: { p_from: string; p_to: string }
         Returns: number

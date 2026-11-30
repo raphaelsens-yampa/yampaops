@@ -64,7 +64,8 @@ Deno.serve(async (req) => {
 
   let q = supabase
     .from("stripe_conversions")
-    .select("id, stripe_customer_id, stripe_subscription_id, converted_at, conversion_type, previous_mrr, mrr")
+    .select("id, stripe_customer_id, customer_email, stripe_price_id, stripe_subscription_id, converted_at, conversion_type, previous_mrr, mrr")
+    .like('stripe_subscription_id','sub_%')
     .not("stripe_customer_id", "is", null)
     .not("converted_at", "is", null)
     .order("converted_at", { ascending: true })
@@ -106,7 +107,7 @@ Deno.serve(async (req) => {
       if (referenceMs) {
         previousChurnAt = new Date(referenceMs).toISOString();
         const gapMonthsActual = (convTs - referenceMs) / (1000 * 60 * 60 * 24 * 30.44);
-        if ((lastCanceled !== null || lastPaid !== null) && gapMonthsActual >= gapMonths) {
+        if (lastCanceled !== null && gapMonthsActual >= gapMonths) {
           isReactivation = true;
         }
       }
@@ -117,6 +118,17 @@ Deno.serve(async (req) => {
         is_reactivation: isReactivation,
         previous_churn_at: previousChurnAt,
       };
+      const { data: official, error: officialError } = await supabase.rpc('classify_stripe_conversion_at', {
+        p_customer_id: cid, p_email: row.customer_email, p_price_id: row.stripe_price_id, p_mrr: row.mrr, p_at: row.converted_at, p_self_id: row.id,
+      });
+      if (officialError) throw officialError;
+      const classification = official?.[0];
+      if (classification && !['first_paid_subscription','earlier_paid_conversion'].includes(classification.evidence)) {
+        isReactivation = classification.is_reactivation;
+        patch.is_reactivation = isReactivation;
+        patch.conversion_type = classification.conversion_type;
+        patch.previous_mrr = classification.previous_mrr;
+      }
       if (isReactivation && (row.conversion_type === "renewal" || row.conversion_type === "new")) {
         patch.conversion_type = "new";
       }

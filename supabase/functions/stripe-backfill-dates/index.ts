@@ -3,6 +3,7 @@
 // Usado quando a regra de datas mudou (antes vinha do ActiveCampaign).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import Stripe from "https://esm.sh/stripe@14.21.0?target=deno";
+import { paidInvoiceForConversion } from '../_shared/historicalInvoice.ts';
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -27,15 +28,16 @@ Deno.serve(async (req) => {
 
   const { data: rows, error } = await supabase
     .from("stripe_conversions")
-    .select("id, stripe_customer_id")
+    .select("id, stripe_customer_id, stripe_subscription_id, stripe_price_id, stripe_invoice_id")
     .not("stripe_customer_id", "is", null)
+    .like('stripe_subscription_id','sub_%')
     .limit(limit);
   if (error) {
     return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
 
   // Cache por customer para evitar refetch
-  const cache = new Map<string, { registered_at: string | null; converted_at: string | null }>();
+  const cache = new Map<string, { registered_at: string | null; invoices: any[] }>();
   let updated = 0;
   let failed = 0;
   const errors: string[] = [];
@@ -51,23 +53,19 @@ Deno.serve(async (req) => {
         if (cust && !(cust as any).deleted && (cust as Stripe.Customer).created) {
           registered_at = new Date((cust as Stripe.Customer).created * 1000).toISOString();
         }
-        const paid = await stripe.invoices.list({ customer: cid, status: "paid", limit: 100 });
-        if (paid.data.length > 0) {
-          const earliest = paid.data.reduce((min, inv) => {
-            const t = inv.status_transitions?.paid_at ?? inv.created;
-            const mt = min.status_transitions?.paid_at ?? min.created;
-            return t < mt ? inv : min;
-          });
-          const ts = earliest.status_transitions?.paid_at ?? earliest.created;
-          converted_at = new Date(ts * 1000).toISOString();
-        }
-        dates = { registered_at, converted_at };
+        const invoices: any[] = [];
+        for await (const invoice of stripe.invoices.list({ customer: cid, status: 'paid', limit: 100 })) invoices.push(invoice);
+        dates = { registered_at, invoices };
         cache.set(cid, dates);
       }
-      await supabase
+      const invoice = paidInvoiceForConversion(dates.invoices, row.stripe_subscription_id, row.stripe_price_id, row.stripe_invoice_id);
+      if (!invoice) continue;
+      const convertedAt = new Date((invoice.status_transitions?.paid_at ?? invoice.created) * 1000).toISOString();
+      const { error: updateError } = await supabase
         .from("stripe_conversions")
-        .update({ registered_at: dates.registered_at, converted_at: dates.converted_at })
+        .update({ registered_at: dates.registered_at, converted_at: convertedAt })
         .eq("id", row.id);
+      if (updateError) throw updateError;
       updated++;
     } catch (e: any) {
       failed++;

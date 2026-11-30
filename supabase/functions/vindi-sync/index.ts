@@ -104,7 +104,8 @@ Deno.serve(async (req) => {
         const { data: existing } = await supabase.from('stripe_conversions').select('id').eq('stripe_subscription_id', subId).maybeSingle()
         const { data: pm } = await supabase.from('commission_price_map').select('area, offer_name, plan_name').eq('price_id', priceId).maybeSingle()
         let cls: any = null
-        const { data: c } = await supabase.rpc('classify_stripe_conversion', { p_customer_id: customerId, p_email: email, p_price_id: priceId, p_mrr: mrrNet, p_self_id: existing?.id ?? null })
+        const { data: c, error: classificationError } = await supabase.rpc('classify_stripe_conversion_at', { p_customer_id: customerId, p_email: email, p_price_id: priceId, p_mrr: mrr, p_at: paidAt, p_self_id: existing?.id ?? null })
+        if (classificationError) throw classificationError
         cls = Array.isArray(c) ? c[0] : c
         const { data: s } = await supabase.rpc('resolve_stripe_seller', { p_customer_id: customerId, p_email: email, p_at: paidAt, p_price_id: priceId })
         const seller = Array.isArray(s) ? s[0] : s
@@ -115,7 +116,7 @@ Deno.serve(async (req) => {
           plan_name: pm?.plan_name || sub?.plan?.name || null, mrr, mrr_net: mrrNet,
           gross_amount: r2(gross), net_amount: r2(gross - disc), discount_amount: r2(disc), net_amount_source: 'vindi',
           registered_at: sub.created_at, converted_at: paidAt,
-          conversion_type: cls?.conversion_type ?? 'new', previous_mrr: Number(cls?.previous_mrr ?? 0),
+          conversion_type: cls?.conversion_type ?? 'new', previous_mrr: Number(cls?.previous_mrr ?? 0), is_reactivation: cls?.is_reactivation ?? false,
           previous_price_id: cls?.previous_price_id ?? null, previous_conversion_id: cls?.previous_conversion_id ?? null,
           assigned_seller_id: seller?.seller_id ?? null, attribution_source: seller?.source ?? 'vindi',
           origem_cliente: 'yampa', payment_status: 'paid', payment_checked_at: new Date().toISOString(),

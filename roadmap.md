@@ -1,5 +1,10 @@
 # Roadmap
 
+## Conversões por Área — conciliação 2026 (30/11/2026)
+- [ ] Recuperar pagamentos Stripe ausentes de janeiro a abril sem duplicar assinaturas
+- [ ] Corrigir novas vendas, recuperações e trocas com evidência histórica Metabase/Stripe, incluindo migrações Vindi
+- [ ] Validar conciliação mensal, reexecução e painel com dados reais
+
 ## Metas Estratégicas — NET MRR por origem (30/10/2026)
 - [x] Reproduzir Yampa com crescimento positivo e NET negativo; comparar fotos mensais e fluxos
 - [x] Calcular NET pela variação do MRR da mesma origem entre meses consecutivos e exibir valores negativos/zero
