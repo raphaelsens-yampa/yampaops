@@ -7,6 +7,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import Stripe from "npm:stripe@14.21.0";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
+import { BPO_ACTIVE_STATUSES, BPO_STATUS_LABEL } from "../_shared/bpoStatus.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -22,9 +23,9 @@ const PRODUCTS = new Set([
   "prod_Trv8AC81QZ0Ur9", // BPO Sênior
   "prod_Unisy5War7s19p",
 ]);
-// Contam como ativos mesmo com pagamento pendente (decisão do negócio).
-const STATUSES = ["active", "past_due", "unpaid", "paused"] as const;
-const STATUS_LABEL: Record<string, string> = { active: "Em dia", past_due: "Atrasada", unpaid: "Não paga", paused: "Pausada" };
+// Contam como ativos enquanto não canceladas oficialmente (decisão do negócio).
+const STATUSES = BPO_ACTIVE_STATUSES;
+const STATUS_LABEL = BPO_STATUS_LABEL;
 const FREE = new Set(["gmail.com", "hotmail.com", "outlook.com", "yahoo.com", "yahoo.com.br", "icloud.com", "live.com", "bol.com.br", "uol.com.br", "terra.com.br", "msn.com", "me.com"]);
 const FONTE = "Stripe BPO (conferência diária)";
 const r2 = (n: number) => Math.round(n * 100) / 100;
