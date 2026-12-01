@@ -197,7 +197,7 @@ export function MetabaseTracking() {
       if (error) throw error;
       if (data?.skipped) toast.warning(data.skipped);
       else if (data?.error) throw new Error(data.error);
-      else toast.success(`MRR atualizado: ${data?.ajustes ?? 0} clientes BPO/Vindi conferidos, +R$ ${Number(data?.added_mrr ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`);
+      else toast.success(`MRR atualizado: ${data?.ajustes ?? 0} clientes BPO cross-sell conferidos, +R$ ${Number(data?.added_mrr ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`);
       setReloadKey((k) => k + 1);
     } catch (e) {
       toast.error(`Não foi possível atualizar o MRR: ${(e as Error).message}`);
@@ -254,13 +254,13 @@ export function MetabaseTracking() {
   const originFilter: OriginFilter = gatewayFilter === "all"
     ? originFilterRaw
     : gatewayFilter === "4blue" ? ("4blue" as OriginFilter) : ("yampa" as OriginFilter);
-  // Clientes cobrados pela Vindi (linhas de ajuste stripe-bpo-vindi-*), por foto diária.
+  // Clientes cobrados pela Vindi (gateway da própria foto do Metabase), por foto diária.
   const [vindiRows, setVindiRows] = useState<{ data_snapshot: string; mrr: number }[]>([]);
   useEffect(() => {
     if (gatewayFilter === "all" || gatewayFilter === "4blue") return;
     let cancelled = false;
     fetchAllPaged<any>(() => supabase.from("metas_ativos_pagantes_daily")
-      .select("data_snapshot, mrr").like("company_id", "stripe-bpo-vindi-%")
+      .select("data_snapshot, mrr").eq("gateway", "vindi").not("company_id", "like", "stripe-bpo-%")
       .eq("status_assinatura", "ativo").order("data_snapshot").order("id") as never,
     ).then(({ data }) => { if (!cancelled) setVindiRows(((data as any[]) || []).map((r) => ({ data_snapshot: String(r.data_snapshot).slice(0, 10), mrr: Number(r.mrr || 0) }))); });
     return () => { cancelled = true; };
@@ -1809,7 +1809,7 @@ export function MetabaseTracking() {
                 <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={refreshBpoMrr} disabled={refreshingMrr}
                   title="Confere agora na Stripe (BPO) e na Vindi e atualiza o MRR total de hoje">
                   <RefreshCw className={`mr-1 h-3.5 w-3.5 ${refreshingMrr ? "animate-spin" : ""}`} />
-                  {refreshingMrr ? "Atualizando MRR..." : "Atualizar MRR BPO/Vindi"}
+                  {refreshingMrr ? "Atualizando MRR..." : "Atualizar MRR BPO (cross-sell)"}
                 </Button>
               )}
               <span className="text-xs text-muted-foreground">Meta:</span>

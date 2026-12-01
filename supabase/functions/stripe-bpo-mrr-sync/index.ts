@@ -1,4 +1,5 @@
-// Confere diariamente na Stripe as assinaturas dos produtos BPO/Consultoria e
+// Confere diariamente na Stripe as assinaturas de BPO cross-sell (sem Time Financeiro) e
+// NÃO lê a Vindi: o Metabase já traz os clientes Vindi.
 // completa a base de ativos pagantes do dia (metas_ativos_pagantes_daily) quando
 // o Metabase não traz o cliente ou traz MRR menor. Atualiza os totais do dia
 // (metas_snapshot_diario) e do mês (metabase_monthly_agg). Idempotente: refaz
@@ -79,8 +80,12 @@ Deno.serve(async (req) => {
     const byEmail = new Map<string, { mrr: number; status: string; price: string; nome: string; product: string }>();
     // Lista só as assinaturas dos preços BPO (varrer a conta inteira estourava o tempo limite).
     const priceIds: string[] = [];
+    // Só BPO cross-sell: "Time Financeiro" é plano completo e já vem no Metabase.
+    const isTF = (t?: string | null) => /time\s*financeiro/i.test(t ?? "");
     for (const product of PRODUCTS) {
-      for await (const pr of stripe.prices.list({ product, limit: 100 })) priceIds.push(pr.id);
+      const prod = await stripe.products.retrieve(product);
+      if (isTF(prod.name)) continue;
+      for await (const pr of stripe.prices.list({ product, limit: 100 })) if (!isTF(pr.nickname)) priceIds.push(pr.id);
     }
     const seenSubs = new Set<string>();
     for (const status of STATUSES) for (const price of priceIds) {
@@ -92,40 +97,12 @@ Deno.serve(async (req) => {
         if (!email) continue;
         for (const it of sub.items.data) {
           const prod = typeof it.price.product === "string" ? it.price.product : it.price.product?.id;
-          if (!prod || !PRODUCTS.has(prod)) continue;
+          if (!prod || !PRODUCTS.has(prod) || !priceIds.includes(it.price.id)) continue;
           const cur = byEmail.get(email) ?? { mrr: 0, status, price: it.price.id, nome: it.price.nickname || "BPO", product: prod };
           cur.mrr = r2(cur.mrr + monthly(it.price, it.quantity ?? 1));
           if (status === "active") cur.status = "active";
           byEmail.set(email, cur);
         }
-      }
-    }
-
-    // 1b) Vindi (novo gateway desde 23/11): assinaturas ativas na Vindi com venda paga
-    //     registrada pelo vindi-sync. Regra própria: vale o MAIOR valor (base x Vindi),
-    //     pois quem migrou da Stripe pode já estar na base.
-    const vindiByEmail = new Map<string, { mrr: number; price: string; nome: string }>();
-    const vkey = Deno.env.get("VINDI_API_KEY")?.trim();
-    if (vkey) {
-      const activeIds = new Set<string>();
-      for (let page = 1; page < 200; page++) {
-        const r = await fetch(`https://app.vindi.com.br/api/v1/subscriptions?per_page=50&page=${page}&query=${encodeURIComponent("status=active")}`,
-          { headers: { Authorization: "Basic " + btoa(`${vkey}:`) } });
-        if (!r.ok) throw new Error(`Vindi ${r.status}`);
-        const items = (await r.json())?.subscriptions ?? [];
-        for (const it of items) activeIds.add(`vindi_sub_${it.id}`);
-        if (items.length < 50) break;
-      }
-      const { data: vc, error: ve } = await supabase.from("stripe_conversions")
-        .select("stripe_subscription_id, customer_email, mrr, mrr_net, stripe_price_id, plan_name")
-        .like("stripe_subscription_id", "vindi_%").eq("payment_status", "paid");
-      if (ve) throw new Error(ve.message);
-      for (const c of vc ?? []) {
-        const email = (c.customer_email || "").trim().toLowerCase();
-        if (!email || !activeIds.has(c.stripe_subscription_id)) continue;
-        const cur = vindiByEmail.get(email) ?? { mrr: 0, price: c.stripe_price_id, nome: c.plan_name || "Vindi" };
-        cur.mrr = r2(cur.mrr + Number(c.mrr_net ?? c.mrr ?? 0));
-        vindiByEmail.set(email, cur);
       }
     }
 
@@ -163,8 +140,8 @@ Deno.serve(async (req) => {
       let via = "email";
       if (existing === undefined) { const a = aliasKey(email); if (a && mrrByAlias.has(a)) { existing = mrrByAlias.get(a)!; via = "alias"; } }
       const isNew = existing === undefined;
-      // Regra: base >= Stripe mantém; base < Stripe soma o valor Stripe inteiro; ausente entra com o valor Stripe.
-      if (!isNew && existing! >= s.mrr) continue;
+      // Regra: base >= Stripe mantém (Metabase já cobra o BPO); base < Stripe soma o add-on; ausente entra com o valor Stripe.
+      if (!isNew && existing! >= s.mrr * 0.95) continue; // ~igual: o Metabase já cobra o BPO
       const diff = r2(s.mrr);
       details.push({ email, stripe_mrr: s.mrr, base_mrr: existing ?? 0, added: diff, novo: isNew, via, status: s.status });
       addedMrr = r2(addedMrr + diff);
@@ -175,24 +152,6 @@ Deno.serve(async (req) => {
         origem_cliente: "yampa", status_pagamento: STATUS_LABEL[s.status] ?? s.status, gateway: "stripe",
         recorrencia_pagamento: "30", fonte: FONTE, tipo_snapshot: "diario",
         classificacao_company: isNew ? null : "complemento BPO",
-      });
-    }
-
-    for (const [email, v] of vindiByEmail) {
-      let existing = mrrByEmail.get(email);
-      if (existing === undefined) { const a = aliasKey(email); if (a && mrrByAlias.has(a)) existing = mrrByAlias.get(a)!; }
-      const isNew = existing === undefined;
-      const diff = r2(v.mrr - (existing ?? 0));
-      if (diff <= 0) continue;
-      details.push({ email, vindi_mrr: v.mrr, base_mrr: existing ?? 0, added: diff, novo: isNew, via: "vindi" });
-      addedMrr = r2(addedMrr + diff);
-      if (isNew) addedAtivos++;
-      inserts.push({
-        data_snapshot: date, data_execucao: date, mes_ref: `${m}/${y}`, company_id: `stripe-bpo-vindi-${email}`, email,
-        status_assinatura: "ativo", plano: v.nome, nome_oferta: v.nome, stripe_price_id: v.price, mrr: diff,
-        origem_cliente: "yampa", status_pagamento: "Em dia", gateway: "vindi",
-        recorrencia_pagamento: "30", fonte: "Vindi (conferência diária)", tipo_snapshot: "diario",
-        classificacao_company: isNew ? null : "complemento Vindi",
       });
     }
 
