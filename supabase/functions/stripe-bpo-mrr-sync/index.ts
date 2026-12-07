@@ -8,6 +8,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import Stripe from "npm:stripe@14.21.0";
 import { authenticateCronRequest } from "../_shared/cron-auth.ts";
 import { BPO_ACTIVE_STATUSES, BPO_STATUS_LABEL } from "../_shared/bpoStatus.ts";
+import { completeBpoSnapshotDates } from "../_shared/bpoSnapshot.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -50,7 +51,7 @@ function monthly(price: Stripe.Price, qty: number): number {
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const supabase = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
 
   if (authenticateCronRequest(req) !== null) {
     const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
@@ -65,19 +66,28 @@ Deno.serve(async (req) => {
   const dryRun = body?.dry_run === true;
   const explicitDate = /^\d{4}-\d{2}-\d{2}$/.test(body?.date ?? "") ? body.date as string : null;
   let date = explicitDate ?? spToday();
+  try {
   if (!explicitDate) {
-    // Se a foto de hoje ainda não trouxe ativos, ajusta a última foto com ativos
-    // (é ela que as telas exibem como MRR atual).
-    const { data: last } = await supabase.from("metas_ativos_pagantes_daily")
-      .select("data_snapshot").eq("status_assinatura", "ativo").lte("data_snapshot", date)
+    // A base de clientes pode chegar antes dos totais oficiais. Exige ambos
+    // na MESMA data; a atualização manual nunca reabre um mês fechado.
+    const { data: totals, error: totalsError } = await supabase.from("metas_snapshot_diario")
+      .select("data, metric_key, realized_amount").is("origem_cliente", null)
+      .in("metric_key", ["total_mrr", "ativos_pagantes"])
+      .gte("data", `${date.slice(0, 7)}-01`).lte("data", date).order("data", { ascending: false });
+    if (totalsError) throw new Error(totalsError.message);
+    const dates = completeBpoSnapshotDates(totals ?? []);
+    if (!dates.length) return json({ date, skipped: "Nenhuma base com totais oficiais disponível no mês atual; nada alterado." });
+    const { data: last, error: lastError } = await supabase.from("metas_ativos_pagantes_daily")
+      .select("data_snapshot").eq("status_assinatura", "ativo").in("data_snapshot", dates)
       .not("company_id", "like", "stripe-bpo-%")
       .order("data_snapshot", { ascending: false }).limit(1).maybeSingle();
-    if (last?.data_snapshot) date = String(last.data_snapshot).slice(0, 10);
+    if (lastError) throw new Error(lastError.message);
+    if (!last?.data_snapshot) return json({ date, skipped: "Base de clientes do Metabase ainda indisponível; nada alterado." });
+    date = String(last.data_snapshot).slice(0, 10);
   }
 
-  try {
     // 1) Assinaturas Stripe dos produtos BPO
-    const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY")!, { apiVersion: "2024-06-20" });
+    const stripe = new Stripe(Deno.env.get("STRIPE_SECRET_KEY") ?? "", { apiVersion: "2024-06-20" });
     const byEmail = new Map<string, { mrr: number; status: string; price: string; nome: string; product: string }>();
     // Lista só as assinaturas dos preços BPO (varrer a conta inteira estourava o tempo limite).
     const priceIds: string[] = [];
@@ -139,10 +149,14 @@ Deno.serve(async (req) => {
     for (const [email, s] of byEmail) {
       let existing = mrrByEmail.get(email);
       let via = "email";
-      if (existing === undefined) { const a = aliasKey(email); if (a && mrrByAlias.has(a)) { existing = mrrByAlias.get(a)!; via = "alias"; } }
+      if (existing === undefined) { const a = aliasKey(email); if (a && mrrByAlias.has(a)) { existing = mrrByAlias.get(a); via = "alias"; } }
       const isNew = existing === undefined;
       // Regra: base >= Stripe mantém (Metabase já cobra o BPO); base < Stripe soma o add-on; ausente entra com o valor Stripe.
-      if (!isNew && existing! >= s.mrr * 0.95) continue; // ~igual: o Metabase já cobra o BPO
+      if (existing !== undefined && existing >= s.mrr * 0.95) {
+        // Guarda também o estoque já incluído no Metabase, sem somá-lo de novo.
+        details.push({ email, stripe_mrr: s.mrr, base_mrr: existing, added: 0, novo: false, via, status: s.status });
+        continue;
+      }
       const diff = r2(s.mrr);
       details.push({ email, stripe_mrr: s.mrr, base_mrr: existing ?? 0, added: diff, novo: isNew, via, status: s.status });
       addedMrr = r2(addedMrr + diff);
@@ -166,11 +180,11 @@ Deno.serve(async (req) => {
     if (!Number.isFinite(curMrr) || !Number.isFinite(curAt)) return json({ date, skipped: "Totais oficiais do dia ainda não chegaram; nada alterado." });
     const { data: run } = await supabase.from("stripe_bpo_mrr_runs").select("*").eq("data", date).maybeSingle();
     const untouched = run && r2(Number(run.written_mrr)) === r2(curMrr) && Number(run.written_ativos) === curAt;
-    const baseMrr = untouched ? Number(run!.base_mrr) : curMrr;
-    const baseAt = untouched ? Number(run!.base_ativos) : curAt;
+    const baseMrr = untouched && run ? Number(run.base_mrr) : curMrr;
+    const baseAt = untouched && run ? Number(run.base_ativos) : curAt;
     const newMrr = r2(baseMrr + addedMrr);
     const newAt = baseAt + addedAtivos;
-    const result = { date, dry_run: dryRun, stripe_clientes: byEmail.size, ajustes: details.length, added_mrr: addedMrr, added_ativos: addedAtivos, oficial: { mrr: baseMrr, ativos: baseAt }, final: { mrr: newMrr, ativos: newAt }, details };
+    const result = { date, dry_run: dryRun, stock_complete: true, stripe_clientes: byEmail.size, ajustes: inserts.length, added_mrr: addedMrr, added_ativos: addedAtivos, oficial: { mrr: baseMrr, ativos: baseAt }, final: { mrr: newMrr, ativos: newAt }, details };
     console.log("bpo-sync", JSON.stringify(result));
     if (dryRun) return json(result);
 
@@ -184,16 +198,20 @@ Deno.serve(async (req) => {
     }
     for (const r of geral) {
       const v = r.metric_key === "total_mrr" ? newMrr : newAt;
-      await supabase.from("metas_snapshot_diario").update({ realized_amount: v, deals_count: newAt }).eq("id", r.id);
+      const { error } = await supabase.from("metas_snapshot_diario").update({ realized_amount: v, deals_count: newAt }).eq("id", r.id);
+      if (error) throw new Error(`gravar total diário: ${error.message}`);
     }
-    await supabase.from("metabase_monthly_agg").update({ realized_amount: newMrr, deals_count: newAt })
+    const { error: mrrError } = await supabase.from("metabase_monthly_agg").update({ realized_amount: newMrr, deals_count: newAt })
       .eq("year_month", `${y}-${m}-01`).eq("metric_key", "total_mrr").is("origem_cliente", null);
-    await supabase.from("metabase_monthly_agg").update({ realized_amount: newAt, deals_count: newAt })
+    if (mrrError) throw new Error(`gravar MRR mensal: ${mrrError.message}`);
+    const { error: ativosError } = await supabase.from("metabase_monthly_agg").update({ realized_amount: newAt, deals_count: newAt })
       .eq("year_month", `${y}-${m}-01`).eq("metric_key", "ativos_pagantes").is("origem_cliente", null);
-    await supabase.from("stripe_bpo_mrr_runs").upsert({
+    if (ativosError) throw new Error(`gravar ativos mensais: ${ativosError.message}`);
+    const { error: runError } = await supabase.from("stripe_bpo_mrr_runs").upsert({
       data: date, base_mrr: baseMrr, base_ativos: baseAt, added_mrr: addedMrr, added_ativos: addedAtivos,
-      written_mrr: newMrr, written_ativos: newAt, details, ran_at: new Date().toISOString(),
+      written_mrr: newMrr, written_ativos: newAt, details: details.map((d) => ({ ...d, stock_complete: true })), ran_at: new Date().toISOString(),
     });
+    if (runError) throw new Error(`gravar conferência BPO: ${runError.message}`);
     return json(result);
   } catch (e) {
     console.error("stripe-bpo-mrr-sync", (e as Error).message);

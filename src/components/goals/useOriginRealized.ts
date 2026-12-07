@@ -17,7 +17,7 @@ import {
  *
  * Retorna um mapa `${YYYY-MM}|${OriginMetric}` -> { mrr, qtd }.
  */
-export function useOriginRealized(origin: OriginFilter, year: number, asOf: string) {
+export function useOriginRealized(origin: OriginFilter, year: number, asOf: string, reloadKey = 0) {
   const [rows, setRows] = useState<OriginRpcRow[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -44,7 +44,7 @@ export function useOriginRealized(origin: OriginFilter, year: number, asOf: stri
     return () => {
       cancelled = true;
     };
-  }, [origin, year, asOf]);
+  }, [origin, year, asOf, reloadKey]);
 
   const monthly = useMemo<Map<string, OriginMonthlyValue>>(
     () => buildOriginMonthly(rows, origin),

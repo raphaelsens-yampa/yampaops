@@ -1,5 +1,10 @@
 # Roadmap
 
+## Metas Estratégicas — atualização Cross-sell (07/12/2026)
+- [x] Identificar bloqueio quando a base de clientes chega antes dos totais oficiais
+- [x] Atualizar a última base completa do mês e recarregar o estoque Cross-sell e filtros
+- [x] 12 testes passaram; botão atualizou base de 06/12: Cross-sell R$ 11.678 / 22 clientes, total R$ 323.622,40; valores persistem ao reabrir e novembro permanece R$ 326.894,84
+
 ## Conversões por Área — conciliação 2026 (30/11/2026)
 - [x] Incluir vendas e recuperações da lista oficial do Metabase ausentes no painel (465, nov/2025–nov/2026)
 - [x] Reclassificar 320 cobranças pela lista do Metabase (renovações deixam de ser venda nova)

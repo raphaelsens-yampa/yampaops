@@ -43,7 +43,7 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } 
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, RotateCcw, ChevronDown, Info, History } from "lucide-react";
 import { resolveSnapshotAsOf } from "@/lib/snapshotAsOf";
-import { crossSellStockAt, isCrossSellPlan, type BpoChurn } from "@/lib/crossSell";
+import { bpoLiveStock, crossSellStockAt, isCrossSellPlan, type BpoChurn, type BpoLiveStock } from "@/lib/crossSell";
 import { openMonthSalesFromStripe, OPEN_MONTH_STRIPE_SLUGS, conversionGateway, type GatewayFilter } from "@/lib/openMonthStripeRealized";
 import { fetchOfficialCsRecoveries, sumCsRecoveries, type CsRecovery } from "@/lib/csRecoveries";
 
@@ -197,7 +197,7 @@ export function MetabaseTracking() {
       if (error) throw error;
       if (data?.skipped) toast.warning(data.skipped);
       else if (data?.error) throw new Error(data.error);
-      else toast.success(`MRR atualizado: ${data?.ajustes ?? 0} clientes BPO cross-sell conferidos, +R$ ${Number(data?.added_mrr ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`);
+      else toast.success(`MRR atualizado em ${fmtDateKey(data.date)}: ${data?.stripe_clientes ?? 0} clientes BPO cross-sell conferidos, +R$ ${Number(data?.added_mrr ?? 0).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}`);
       setReloadKey((k) => k + 1);
     } catch (e) {
       toast.error(`Não foi possível atualizar o MRR: ${(e as Error).message}`);
@@ -264,7 +264,7 @@ export function MetabaseTracking() {
       .eq("status_assinatura", "ativo").order("data_snapshot").order("id") as never,
     ).then(({ data }) => { if (!cancelled) setVindiRows(((data as any[]) || []).map((r) => ({ data_snapshot: String(r.data_snapshot).slice(0, 10), mrr: Number(r.mrr || 0) }))); });
     return () => { cancelled = true; };
-  }, [gatewayFilter]);
+  }, [gatewayFilter, reloadKey]);
   const [scope, setScope] = useState<string>("all");
   const [categoryId, setCategoryId] = useState<string>("all");
   const [teamId, setTeamId] = useState<string>("all");
@@ -400,7 +400,7 @@ export function MetabaseTracking() {
       const uniq = Array.from(new Set(((data as any[]) || []).map((r) => r.data as string)));
       setSnapDates(uniq);
     })();
-  }, []);
+  }, [reloadKey]);
 
   const hasSnapshotForRef = snapDates.includes(refDate);
   /** Snapshot disponível mais próximo ANTERIOR à data escolhida */
@@ -430,7 +430,7 @@ export function MetabaseTracking() {
       setSnapLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [historicalMode, hasSnapshotForRef, refDate]);
+  }, [historicalMode, hasSnapshotForRef, refDate, reloadKey]);
 
   /** Metadados do snapshot exibido (parcial? reconstruído?) */
   const snapshotMeta = useMemo(() => {
@@ -479,6 +479,7 @@ export function MetabaseTracking() {
     originFilter,
     year,
     historicalMode ? refDate : todayKey,
+    reloadKey,
   );
 
   // Entradas de campanha por mês (base do recorte dos cards de crescimento).
@@ -639,6 +640,17 @@ export function MetabaseTracking() {
   // (Time Financeiro é plano completo, não entra). Ver src/lib/crossSell.ts.
   const [bpoRows, setBpoRows] = useState<any[]>([]);
   const [bpoChurns, setBpoChurns] = useState<BpoChurn[]>([]);
+  const [liveBpoStock, setLiveBpoStock] = useState<BpoLiveStock | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    supabase.from("stripe_bpo_mrr_runs").select("data, details")
+      .gte("data", `${todayKey.slice(0, 7)}-01`).lte("data", todayKey)
+      .order("data", { ascending: false }).limit(1).maybeSingle()
+      .then(({ data, error }) => {
+        if (!cancelled && !error) setLiveBpoStock(data ? bpoLiveStock(data.data, data.details) : null);
+      });
+    return () => { cancelled = true; };
+  }, [reloadKey, todayKey]);
   useEffect(() => {
     let cancelled = false;
     const sp = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
@@ -652,7 +664,7 @@ export function MetabaseTracking() {
       .ilike("plan_name", "%bpo%").order("canceled_at").order("id") as never,
     ).then(({ data }) => { if (!cancelled) setBpoChurns(((data as any[]) || []).filter((r) => r.canceled_at).map((r) => ({ stripe_subscription_id: r.stripe_subscription_id, customer_email: r.customer_email, date: sp(r.canceled_at) }))); });
     return () => { cancelled = true; };
-  }, []);
+  }, [reloadKey]);
   const crossSellAgg = useMemo<AggRow[]>(() => {
     const cats = categories.filter((c) => String((c as any).slug || "").startsWith("cross_sell"));
     if (!cats.length) return [];
@@ -665,7 +677,12 @@ export function MetabaseTracking() {
       const ym = `${year}-${String(mo).padStart(2, "0")}`;
       if (`${ym}-01` > asOf) break;
       const last = new Date(Date.UTC(year, mo, 0)).toISOString().slice(0, 10);
-      const st = crossSellStockAt(sales, bpoChurns, last < asOf ? last : asOf);
+      const useLive = !historicalMode && liveBpoStock?.date.slice(0, 7) === ym;
+      const stripeIncluded = (!isOriginFiltered(originFilter) || originFilter === "yampa")
+        && (gatewayFilter === "all" || gatewayFilter === "stripe");
+      const st = useLive && liveBpoStock
+        ? (stripeIncluded ? liveBpoStock : { mrr: 0, accounts: 0 })
+        : crossSellStockAt(sales, bpoChurns, last < asOf ? last : asOf);
       if (!st.accounts) continue;
       cats.forEach((c) => out.push({
         year_month: `${ym}-01`, metric_key: "cross_sell_bpo", scope: "company", team_id: null, user_id: null, campaign_id: null,
@@ -675,7 +692,7 @@ export function MetabaseTracking() {
       } as AggRow));
     }
     return out;
-  }, [bpoRows, bpoChurns, categories, originFilter, gatewayFilter, historicalMode, refDate, todayKey, year]);
+  }, [bpoRows, bpoChurns, liveBpoStock, categories, originFilter, gatewayFilter, historicalMode, refDate, todayKey, year]);
 
   /** Fonte de realizado efetiva */
   const sourceAggBase = useMemo<AggRow[]>(() => {
@@ -688,9 +705,9 @@ export function MetabaseTracking() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [originFilter, gatewayFilter, originAgg, historicalMode, hasSnapshotForRef, agg, snapshotAsAgg, tacticalRetentionAgg, openMonthStripeRows, openMonthCsRecoveries, categories, year, todayKey]);
   const sourceAgg = useMemo<AggRow[]>(() => {
-    const crossIds = new Set(crossSellAgg.map((r) => r.category_id));
+    const crossIds = new Set(categories.filter((c) => String(c.slug || "").startsWith("cross_sell")).map((c) => c.id));
     return [...sourceAggBase.filter((r) => !crossIds.has(r.category_id)), ...crossSellAgg];
-  }, [sourceAggBase, crossSellAgg]);
+  }, [sourceAggBase, crossSellAgg, categories]);
 
   /** No recorte por origem, categorias sem quebra na base mostram "—" */
   const originUnavailableCategory = (id: string) => {
@@ -1807,7 +1824,7 @@ export function MetabaseTracking() {
             <div className="flex flex-wrap items-center justify-start gap-x-2 gap-y-2 sm:justify-end">
               {canEdit("goals_strategic") && (
                 <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={refreshBpoMrr} disabled={refreshingMrr}
-                  title="Confere agora na Stripe (BPO) e na Vindi e atualiza o MRR total de hoje">
+                  title="Confere o BPO cross-sell na Stripe e atualiza a última base oficial disponível do mês">
                   <RefreshCw className={`mr-1 h-3.5 w-3.5 ${refreshingMrr ? "animate-spin" : ""}`} />
                   {refreshingMrr ? "Atualizando MRR..." : "Atualizar MRR BPO (cross-sell)"}
                 </Button>

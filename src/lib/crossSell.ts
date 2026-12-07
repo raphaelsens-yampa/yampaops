@@ -14,6 +14,20 @@ export interface BpoSale {
 }
 export interface BpoChurn { stripe_subscription_id: string | null; customer_email: string | null; date: string }
 
+export interface BpoLiveStock { date: string; mrr: number; accounts: number }
+
+/** Complete live stock, including BPO already present in Metabase (added = 0). */
+export function bpoLiveStock(date: string, details: unknown): BpoLiveStock | null {
+  if (!Array.isArray(details) || !details.length || !details.every((d) => d?.stock_complete === true)) return null;
+  const clients = new Map<string, number>();
+  for (const d of details) {
+    const email = String(d.email ?? "").trim().toLowerCase();
+    const value = Number(d.stripe_mrr);
+    if (email && Number.isFinite(value) && value > 0) clients.set(email, value);
+  }
+  return { date, mrr: Math.round([...clients.values()].reduce((sum, n) => sum + n, 0) * 100) / 100, accounts: clients.size };
+}
+
 export const isCrossSellPlan = (plan: string | null | undefined) =>
   /bpo/i.test(plan || "") && !/time financeiro/i.test(plan || "");
 
