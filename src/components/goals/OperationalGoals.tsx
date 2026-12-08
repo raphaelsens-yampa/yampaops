@@ -33,6 +33,7 @@ import {
   type OriginFilter,
 } from "@/lib/origins";
 import { isCountedSale, salesCountForRange, salesTargetForRange, type SalesGoal } from "@/lib/operationalSalesCount";
+import { operationalPaidOperation } from "@/lib/operationalPaidOperation";
 
 type OperationalArea = "sales" | "cs";
 
@@ -109,6 +110,13 @@ export function OperationalGoals({ tvArea }: { tvArea?: OperationalArea } = {}) 
   // Dias abertos (após a base Metabase fechada) até hoje, somados pela Stripe.
   const [stripeOpenDays, setStripeOpenDays] = useState<Map<string, { sales: number; cs: number }>>(new Map());
   const [stripeTodayLoading, setStripeTodayLoading] = useState(true);
+  const [paymentsTick, setPaymentsTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => setPaymentsTick((tick) => tick + 1);
+    const interval = window.setInterval(refresh, 2 * 60 * 1000);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(interval); window.removeEventListener("focus", refresh); };
+  }, []);
   const [salesCountByDay, setSalesCountByDay] = useState<Map<string, number>>(new Map());
   const [salesGoals, setSalesGoals] = useState<SalesGoal[]>([]);
   useEffect(() => {
@@ -142,7 +150,7 @@ export function OperationalGoals({ tvArea }: { tvArea?: OperationalArea } = {}) 
 
   useEffect(() => {
     let cancelled = false;
-    setStripeTodayLoading(true);
+    if (paymentsTick === 0) setStripeTodayLoading(true);
     // Lê o mês inteiro: a semana soma venda a venda (como nas Metas Táticas).
     const openStart = monthStartKey < todayKey ? monthStartKey : todayKey;
     const from = `${openStart}T00:00:00-03:00`;
@@ -150,7 +158,7 @@ export function OperationalGoals({ tvArea }: { tvArea?: OperationalArea } = {}) 
     Promise.all([
       fetchAllPaged<any>(() => supabase
         .from("stripe_conversions")
-        .select("conversion_type, is_reactivation, mrr, mrr_net, delta_mrr, origem_cliente, attribution_source, converted_at")
+        .select("stripe_event_id, payment_status, conversion_type, is_reactivation, mrr, mrr_net, delta_mrr, origem_cliente, attribution_source, converted_at")
         .eq("payment_status", "paid")
         .gte("converted_at", from)
         .lte("converted_at", to)
@@ -184,8 +192,8 @@ export function OperationalGoals({ tvArea }: { tvArea?: OperationalArea } = {}) 
         }
         const type = String(row.conversion_type || "").toLowerCase();
         const b = bucket(row.converted_at);
-        if (type === "upsell") b.sales += Math.max(Number(row.delta_mrr || 0), 0);
-        else if (row.is_reactivation || type === "new" || !type) b.sales += Number(row.mrr_net ?? row.mrr ?? 0);
+        const operation = operationalPaidOperation(row);
+        if (operation) b.sales += operation.value;
         else if (type === "downgrade") b.cs += Math.abs(Number(row.delta_mrr || 0));
       }
       const csRecs = csRecoveries.filter((r) => !originFiltered || r.origin === origin);
@@ -209,7 +217,7 @@ export function OperationalGoals({ tvArea }: { tvArea?: OperationalArea } = {}) 
       setStripeTodayLoading(false);
     });
     return () => { cancelled = true; };
-  }, [supabase, todayKey, monthStartKey, origin, originFiltered, actualSnapshotDate]);
+  }, [supabase, todayKey, monthStartKey, origin, originFiltered, actualSnapshotDate, paymentsTick]);
   const [openMonthSales, setOpenMonthSales] = useState<OpenMonthSales | null>(null);
   const { monthly: originMonthly, loading: originLoading } = useOriginRealized(
     origin,
@@ -549,7 +557,7 @@ export function OperationalGoals({ tvArea }: { tvArea?: OperationalArea } = {}) 
                     </div>
                     <div className="grid grid-cols-2 gap-5 text-right">
                       <div><p className="text-[10px] uppercase text-muted-foreground">Meta do dia</p><p className="text-sm font-bold">{formatMoney(model.dayTarget)}</p>{area === "sales" && <p className="text-[11px] text-muted-foreground">{model.sales.dayTarget === null ? "—" : model.sales.dayTarget.toLocaleString("pt-BR")} vendas</p>}</div>
-                       <div><p className="text-[10px] uppercase text-muted-foreground">Realizado</p><p className="text-sm font-bold">{formatMoney(model.dayRealized)}</p>{area === "sales" && <p className="text-[11px] text-muted-foreground">{model.sales.dayRealized} vendas</p>}{selectedDay === todayKey && <p className="text-[10px] text-muted-foreground">Stripe · hoje</p>}</div>
+                       <div><p className="text-[10px] uppercase text-muted-foreground">Realizado</p><p className="text-sm font-bold">{formatMoney(model.dayRealized)}</p>{area === "sales" && <p className="text-[11px] text-muted-foreground">{model.sales.dayRealized} vendas</p>}{selectedDay === todayKey && <p className="text-[10px] text-muted-foreground">{area === "sales" ? "Stripe + Vindi · hoje" : "Stripe · hoje"}</p>}</div>
                     </div>
                   </div>
                 </div>

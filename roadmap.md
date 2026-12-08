@@ -197,3 +197,8 @@
 - [x] Somar Vindi nas telas de metas e relatórios (mesma base de conversões)
 - [ ] Cadastrar planos Vindi no Mapa de Preços (área/vendedor) — aguardando usuário
 - [ ] Configurar URL do webhook na Vindi — aguardando usuário
+
+## Metas Operacionais — Vindi do dia
+- [x] Identificar Vindi no relatório e unificar regras de pagamentos confirmados
+- [x] Recarregar placar automaticamente sem apagar o conteúdo
+- [ ] Executar testes e conferir painel autenticado

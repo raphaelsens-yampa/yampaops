@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { OperationalCrmConversions } from "./OperationalCrmConversions";
 import { OperationalCsReversals } from "./OperationalCsReversals";
 import { isOriginFiltered, stripeConversionOrigin, type OriginFilter } from "@/lib/origins";
+import { operationalPaidOperation, operationCovered } from "@/lib/operationalPaidOperation";
 
 type OpType = "Nova Venda" | "Recuperado" | "Upsell" | "Churn" | "Downsell";
 interface Row { origin?: string; key: string; client: string; plan: string; date: string; type: OpType; channel: string; seller: string; value: number }
@@ -85,26 +86,20 @@ export function OperationalMonthReport({ area, monthStartKey, monthEndKey, offic
         if (stripeFrom <= monthEndKey) {
           const { data: convs } = await fetchAllPaged<any>(() =>
             supabase.from("stripe_conversions")
-              .select("id, customer_email, plan_name, product_name, mrr, mrr_net, delta_mrr, conversion_type, is_reactivation, converted_at, origem_cliente, attribution_source")
+              .select("id, stripe_event_id, payment_status, customer_email, plan_name, product_name, mrr, mrr_net, delta_mrr, conversion_type, is_reactivation, converted_at, origem_cliente, attribution_source")
               .eq("payment_status", "paid")
               .gte("converted_at", `${stripeFrom}T03:00:00Z`)
               .lt("converted_at", `${new Date(new Date(`${monthEndKey}T03:00:00Z`).getTime() + 86400000).toISOString()}`)
               .order("id") as any);
           for (const c of convs || []) {
-            const ct = String(c.conversion_type || "");
-            let type: OpType | null = null;
-            let value = 0;
-            if (ct === "upsell") { type = "Upsell"; value = Math.max(Number(c.delta_mrr || 0), 0); }
-            else if (ct === "new" || ct === "reactivation") {
-              type = c.is_reactivation || ct === "reactivation" ? "Recuperado" : "Nova Venda";
-              value = Number(c.mrr_net || 0) > 0 ? Number(c.mrr_net) : Number(c.mrr || 0);
-            }
-            if (!type || value <= 0) continue;
+            const operation = operationalPaidOperation(c);
+            if (!operation) continue;
+            const { type, value, gateway } = operation;
             const email = String(c.customer_email || "").toLowerCase();
-            if (!email || covered.has(`${email}|${type}`)) continue;
+            if (!email || operationCovered(covered, email, type)) continue;
             covered.add(`${email}|${type}`);
             const d = new Date(new Date(c.converted_at).getTime() - 3 * 3600000).toISOString().slice(0, 10);
-            base.push({ key: `stripe|${c.id}`, client: c.customer_email, plan: c.plan_name || c.product_name || "—", date: d, type, channel: "Stripe (aguardando Metabase)", origin: stripeConversionOrigin(c), value });
+            base.push({ key: `stripe|${c.id}`, client: c.customer_email, plan: c.plan_name || c.product_name || "—", date: d, type, channel: `${gateway === "vindi" ? "Vindi" : gateway === "4blue" ? "4blue" : "Stripe"} (aguardando Metabase)`, origin: stripeConversionOrigin(c), value });
           }
         }
       }

@@ -1,7 +1,7 @@
 # Architecture decisions
 - Monthly origin NET MRR is the difference between that origin's current as-of active-paying MRR and its immediately preceding month-end MRR; missing baselines remain unavailable, keeping NET aligned with total MRR growth without relying on incomplete classified flows.
 - Growth scenario factors use only general goals and never modify explicit origin goals without an origin-specific baseline, preventing origin targets from diluting general projections.
-- Operational daily actuals use confirmed Stripe payments for today or days beyond the closed snapshot (and unavailable daily values), preserving valid closed zeros; internal and TV boards share this resolution.
+- Operational daily actuals use confirmed Stripe and Vindi payments for today or days beyond the closed snapshot (and unavailable daily values), preserving valid closed zeros; internal and TV boards share this resolution.
 - Shared service pricing is published through a permission-checked atomic database function; only confirmed saves update the local catalog, so non-admin authors cannot lose new services or leave the active version unset.
 - Campaign cohort phone enrichment reads existing permission-filtered rows by email in one confidence order (phone stored by the live Stripe consult, then CRM, Chatwoot, sales contacts, then the Metabase pre-churn and churn bases), and the live Stripe consult stores the billing phone on the campaign contact; table and exports share enriched rows, without duplicating stored phone or campaign names.
 - Recovery channel analysis owns its selected period fetch (including an equal-length previous period), independently of the tactical scoreboard range, so historical filters do not change current-day goals.
@@ -37,3 +37,5 @@
 - Weekly report exports share one section list (`weeklyExport.ts`).
 - New/recovered sales follow the Metabase novos pagantes/recuperados list per e-mail+month (other charges = renewal; missing = synthetic `metabase:`/`4blue:` rows): Metabase is the primary source.
 - Vindi sales: `vindi-sync` writes paid bills/cancellations into `stripe_conversions`/`stripe_churn_events` (`vindi_*` ids), so panels consolidate both gateways.
+
+- Operational scoreboard and report share `operationalPaidOperation` for paid-only growth; event IDs identify Vindi even when attribution comes from the price map, avoiding gateway mislabeling.
