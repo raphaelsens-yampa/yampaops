@@ -1,5 +1,9 @@
 # Roadmap
 
+## Cohort de campanhas — consulta Vindi ao vivo (09/12/2026)
+- [ ] Adicionar botão Vindi com os mesmos critérios da Stripe, preservando o Metabase
+- [ ] Testar mapeamento das assinaturas, implantação e consulta real no Cohort
+
 ## Metas Estratégicas — atualização Cross-sell (07/12/2026)
 - [x] Identificar bloqueio quando a base de clientes chega antes dos totais oficiais
 - [x] Atualizar a última base completa do mês e recarregar o estoque Cross-sell e filtros
