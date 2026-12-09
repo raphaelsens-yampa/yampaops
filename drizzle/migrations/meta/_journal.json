@@ -190,6 +190,13 @@
       "when": 1796832921970,
       "tag": "0026_commercial_origin_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796834648707,
+      "tag": "0027_commercial_origin_plan_sales",
+      "breakpoints": true
     }
   ]
 }

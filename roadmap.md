@@ -1,5 +1,10 @@
 # Roadmap
 
+## Relatórios Comerciais — distribuição anual de planos
+- [x] Trazer o plano de cada venda com a classificação existente
+- [x] Tabela por tipo/plano com quantidade, MRR e permanência ativa; pizzas de quantidade e MRR
+- [x] 7 testes passaram; totais anuais conciliados e gráficos/tabelas validados com dados reais em desktop e celular
+
 ## Relatórios Comerciais — Novas Vendas × Origem e cohort (09/12/2026)
 - [x] Criar subseção Sales e primeira aba com visão anual e mês a mês de 2026
 - [x] Classificar Novo (Metabase) e recuperados pela origem anterior ao cancelamento (2026: 1.001 / 275 Yampa / 75 4blue)

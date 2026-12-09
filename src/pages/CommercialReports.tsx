@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/Layout";
+import { PlanDistributionSection } from "@/components/commercial/PlanDistributionSection";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -22,10 +23,10 @@ const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]}/${ym.s
 
 function useOriginData(year: number) {
   return useQuery({
-    queryKey: ["commercial-origin", year],
+    queryKey: ["commercial-origin", "plans", year],
     queryFn: async () => {
       const [sales, mrr] = await Promise.all([
-        fetchAllPaged<OriginSale>(() => (supabase as any).rpc("commercial_origin_sales", { p_year: year }).order("sale_date").order("email")),
+        fetchAllPaged<OriginSale>(() => (supabase as any).rpc("commercial_origin_plan_sales", { p_year: year }).order("sale_date").order("email").order("plan")),
         fetchAllPaged<{ email: string; year_month: string; mrr: number }>(() =>
           (supabase as any).rpc("commercial_origin_cohort_mrr", { p_year: year }).order("email").order("year_month")),
       ]);
@@ -174,6 +175,7 @@ function NewSalesByOrigin({ year }: { year: number }) {
           )}
         </CardContent>
       </Card>
+      {data && <PlanDistributionSection sales={sales} monthly={data.monthly} currentMonth={currentMonth} year={year} />}
     </div>
   );
 }

@@ -17,6 +17,7 @@ export interface OriginSale {
   kind: OriginKind;
   mrr: number;
   origin_source: string;
+  plan?: string;
 }
 
 export interface KindTotals { count: number; mrr: number }
@@ -46,6 +47,29 @@ export interface CohortStats { clients: number; initialMrr: number; avgLt: numbe
 
 export function activePercentage(stats: Pick<CohortStats, "clients" | "active">): number | null {
   return stats.clients > 0 ? stats.active / stats.clients * 100 : null;
+}
+
+export interface PlanDistribution { kind: OriginKind; plan: string; count: number; mrr: number; active: number }
+
+/** Entry-plan distribution, using the same uninterrupted retention as the cohort. */
+export function planDistribution(sales: OriginSale[], monthly: Map<string, Map<string, number>>, currentMonth: string): PlanDistribution[] {
+  const groups = new Map<string, PlanDistribution>();
+  for (const sale of sales) {
+    const plan = sale.plan?.trim() || "Sem plano identificado";
+    const key = `${sale.kind}|${plan}`;
+    const row = groups.get(key) ?? { kind: sale.kind, plan, count: 0, mrr: 0, active: 0 };
+    row.count++;
+    row.mrr += Number(sale.mrr) || 0;
+    row.active += cohortStats([sale], monthly, currentMonth)[sale.kind].active;
+    groups.set(key, row);
+  }
+  return [...groups.values()].sort((a, b) => ORIGIN_KINDS.indexOf(a.kind) - ORIGIN_KINDS.indexOf(b.kind) || b.count - a.count || a.plan.localeCompare(b.plan));
+}
+
+export function planPieData(rows: PlanDistribution[], metric: "count" | "mrr") {
+  const sorted = rows.map((r) => ({ name: r.plan, value: r[metric] })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+  if (sorted.length <= 7) return sorted;
+  return [...sorted.slice(0, 6), { name: "Outros planos", value: sorted.slice(6).reduce((sum, r) => sum + r.value, 0) }];
 }
 
 /**

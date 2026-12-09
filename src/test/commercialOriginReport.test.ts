@@ -1,10 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { activePercentage, cohortStats, monthlyByKind, totalsByKind, type OriginSale } from "@/lib/commercialOriginReport";
+import { activePercentage, cohortStats, monthlyByKind, planDistribution, planPieData, totalsByKind, type OriginSale } from "@/lib/commercialOriginReport";
 
 const sale = (email: string, sale_date: string, kind: OriginSale["kind"], mrr: number): OriginSale =>
   ({ email, sale_date, kind, mrr, origin_source: "metabase" });
 
 describe("Novas Vendas × Origem", () => {
+  it("soma quantidade e MRR de cada plano separado por tipo e conta as entradas ainda ativas", () => {
+    const entries = [
+      { ...sale("a@x", "2026-01-10", "novo", 100), plan: "+Controle" },
+      { ...sale("b@x", "2026-01-10", "novo", 150), plan: "+Controle" },
+      { ...sale("c@x", "2026-01-10", "recuperado_yampa", 200), plan: "+Controle" },
+      sale("d@x", "2026-01-10", "recuperado_4blue", 65),
+    ];
+    const monthly = new Map([["a@x", new Map([["2026-02", 100]])], ["d@x", new Map([["2026-02", 65]])]]);
+    const rows = planDistribution(entries, monthly, "2026-02");
+    expect(rows).toEqual([
+      { kind: "novo", plan: "+Controle", count: 2, mrr: 250, active: 1 },
+      { kind: "recuperado_yampa", plan: "+Controle", count: 1, mrr: 200, active: 0 },
+      { kind: "recuperado_4blue", plan: "Sem plano identificado", count: 1, mrr: 65, active: 1 },
+    ]);
+    expect(rows.reduce((sum, r) => sum + r.mrr, 0)).toBe(515);
+  });
+
+  it("preserva a soma dos planos menores agrupados em Outros nas pizzas de quantidade e MRR", () => {
+    const rows = Array.from({ length: 9 }, (_, i) => ({ kind: "novo" as const, plan: `Plano ${i}`, count: i + 1, mrr: (i + 1) * 100, active: 0 }));
+    expect(planPieData(rows, "count")).toHaveLength(7);
+    expect(planPieData(rows, "count").reduce((sum, r) => sum + r.value, 0)).toBe(45);
+    expect(planPieData(rows, "mrr").reduce((sum, r) => sum + r.value, 0)).toBe(4500);
+    expect(planPieData(rows, "count").at(-1)).toEqual({ name: "Outros planos", value: 6 });
+  });
   const sales = [
     sale("a@x", "2026-01-10", "novo", 100),
     sale("b@x", "2026-01-20", "recuperado_yampa", 200),

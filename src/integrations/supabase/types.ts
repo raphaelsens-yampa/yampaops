@@ -7202,6 +7202,17 @@ export type Database = {
           year_month: string
         }[]
       }
+      commercial_origin_plan_sales: {
+        Args: { p_year: number }
+        Returns: {
+          email: string
+          kind: string
+          mrr: number
+          origin_source: string
+          plan: string
+          sale_date: string
+        }[]
+      }
       commercial_origin_sales: {
         Args: { p_year: number }
         Returns: {
