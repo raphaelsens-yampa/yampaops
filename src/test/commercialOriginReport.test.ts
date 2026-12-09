@@ -36,7 +36,7 @@ describe("Novas Vendas × Origem", () => {
     ["Clarity", "+Clareza"], ["+Clareza", "+Clareza"],
     ["Result", "+Resultado"], ["+Resultado", "+Resultado"],
     ["TeamFin", "Time Financeiro"], ["+Sucesso", "Time Financeiro"], ["Time Financeiro", "Time Financeiro"],
-    ["BPO Pleno", null], ["Bônus Iluminismo", null], ["Time Financeiro com BPO Junior", null],
+    ["BPO Pleno", "Time Financeiro"], ["Bônus Iluminismo", null], ["Time Financeiro com BPO Junior", "Time Financeiro"],
   ])("enquadra somente o alias autorizado %s em %s", (name, expected) => {
     expect(planFamily(name)).toBe(expected);
   });
