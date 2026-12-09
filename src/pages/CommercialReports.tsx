@@ -127,19 +127,28 @@ function NewSalesByOrigin({ year }: { year: number }) {
               </div>
             ))}
           </div>
-          <div className="overflow-x-auto">
-            <Table>
+          <div className="rounded-md border border-border">
+            <Table className="table-fixed text-xs lg:text-sm [&_th]:px-1.5 [&_td]:px-1.5 [&_td]:py-3">
+              <colgroup>
+                <col className="w-[7%]" />
+                {ORIGIN_KINDS.map((k) => [
+                  <col key={`${k}-n`} className="w-[7%]" />,
+                  <col key={`${k}-lt`} className="w-[5%]" />,
+                  <col key={`${k}-ltv`} className="w-[11%]" />,
+                  <col key={`${k}-active`} className="w-[8%]" />,
+                ])}
+              </colgroup>
               <TableHeader>
                 <TableRow>
-                  <TableHead rowSpan={2}>Safra</TableHead>
-                  {ORIGIN_KINDS.map((k) => <TableHead key={k} className="text-center" colSpan={4}>{ORIGIN_LABEL[k]}</TableHead>)}
+                  <TableHead rowSpan={2} className="bg-muted/50">Safra</TableHead>
+                  {ORIGIN_KINDS.map((k) => <TableHead key={k} className="border-l-2 border-border bg-muted/50 text-center" colSpan={4}>{ORIGIN_LABEL[k]}</TableHead>)}
                 </TableRow>
                 <TableRow>
                   {ORIGIN_KINDS.map((k) => [
-                    <TableHead key={`${k}-n`} className="text-right whitespace-nowrap">Clientes</TableHead>,
+                    <TableHead key={`${k}-n`} className="border-l-2 border-border text-right">Clientes</TableHead>,
                     <TableHead key={`${k}-lt`} className="text-right whitespace-nowrap">LT</TableHead>,
                     <TableHead key={`${k}-ltv`} className="text-right whitespace-nowrap">LTV</TableHead>,
-                    <TableHead key={`${k}-active`} className="text-right whitespace-nowrap">% Permanece Ativo</TableHead>,
+                    <TableHead key={`${k}-active`} className="text-right">% Ativo</TableHead>,
                   ])}
                 </TableRow>
               </TableHeader>
@@ -148,7 +157,7 @@ function NewSalesByOrigin({ year }: { year: number }) {
                   <TableRow key={month}>
                     <TableCell className="font-medium">{monthLabel(month)}</TableCell>
                     {ORIGIN_KINDS.map((k) => [
-                      <TableCell key={`${k}-n`} className="text-right tabular-nums">{stats[k].clients}</TableCell>,
+                      <TableCell key={`${k}-n`} className="border-l-2 border-border text-right tabular-nums">{stats[k].clients}</TableCell>,
                       <TableCell key={`${k}-lt`} className="text-right tabular-nums">{num(stats[k].avgLt)}</TableCell>,
                       <TableCell key={`${k}-ltv`} className="text-right tabular-nums text-muted-foreground">{brl(stats[k].avgLtv)}</TableCell>,
                       <TableCell key={`${k}-active`} className="text-right tabular-nums">{stats[k].clients ? `${num(activePercentage(stats[k]))}%` : "—"}</TableCell>,
