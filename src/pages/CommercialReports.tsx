@@ -119,7 +119,6 @@ function NewSalesByOrigin({ year }: { year: number }) {
                 <dl className="mt-2 grid grid-cols-2 gap-y-1 text-sm">
                   <dt className="text-muted-foreground">Clientes</dt><dd className="text-right tabular-nums">{cohort[k].clients}</dd>
                   <dt className="text-muted-foreground">Ainda ativos</dt><dd className="text-right tabular-nums">{cohort[k].active} ({cohort[k].clients ? num((cohort[k].active / cohort[k].clients) * 100) : "—"}%)</dd>
-                  <dt className="text-muted-foreground">Ticket inicial</dt><dd className="text-right tabular-nums">{brl(cohort[k].clients ? cohort[k].initialMrr / cohort[k].clients : null)}</dd>
                   <dt className="text-muted-foreground" title="Receita mensal média por cliente nos meses observados do cohort">ARPA</dt><dd className="text-right tabular-nums">{brl(cohort[k].arpa)}</dd>
                   <dt className="text-muted-foreground">LT médio</dt><dd className="text-right tabular-nums">{num(cohort[k].avgLt)} meses</dd>
                   <dt className="text-muted-foreground">LTV médio</dt><dd className="text-right tabular-nums font-semibold">{brl(cohort[k].avgLtv)}</dd>
