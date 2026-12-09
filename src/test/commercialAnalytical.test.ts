@@ -21,3 +21,12 @@ describe("isExcludedSale", () => {
     expect(isExcludedSale({ plan: "+Controle", mrr: 65 })).toBe(false);
   });
 });
+
+import { hasBonusCurrentMrr } from "@/lib/commercialOriginReport";
+describe("hasBonusCurrentMrr", () => {
+  it("flags only a current R$65 MRR", () => {
+    const m = new Map([["a", new Map([["2026-01", 65], ["2026-12", 199]])], ["b", new Map([["2026-12", 65]])]]);
+    expect(hasBonusCurrentMrr(m, "a", "2026-12")).toBe(false);
+    expect(hasBonusCurrentMrr(m, "b", "2026-12")).toBe(true);
+  });
+});

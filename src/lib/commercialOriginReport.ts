@@ -155,3 +155,9 @@ export function analyticalRows(sales: OriginSale[], monthly: Map<string, Map<str
 export function isExcludedSale(s: Pick<OriginSale, "plan" | "mrr">): boolean {
   return planFamily(s.plan ?? "") === "+Lucro" && Math.abs((Number(s.mrr) || 0) - 65) < 0.005;
 }
+
+/** Customers whose current MRR is exactly R$65 (4blue bonus) leave the report, whatever they paid at entry. */
+export function hasBonusCurrentMrr(monthly: Map<string, Map<string, number>>, email: string, currentMonth: string): boolean {
+  const v = monthly.get(email)?.get(currentMonth);
+  return v != null && Math.abs(v - 65) < 0.005;
+}

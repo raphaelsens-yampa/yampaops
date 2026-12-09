@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPaged } from "@/lib/supabasePaged";
 import { dayKeySP } from "@/lib/stripeConversions";
 import {
-  ORIGIN_KINDS, ORIGIN_LABEL, activePercentage, cohortStats, isExcludedSale, monthlyByKind, totalsByKind, type OriginSale,
+  ORIGIN_KINDS, ORIGIN_LABEL, activePercentage, cohortStats, hasBonusCurrentMrr, isExcludedSale, monthlyByKind, totalsByKind, type OriginSale,
 } from "@/lib/commercialOriginReport";
 
 const brl = (v: number | null | undefined) =>
@@ -33,13 +33,15 @@ function useOriginData(year: number) {
       ]);
       if (sales.error) throw new Error(sales.error);
       if (mrr.error) throw new Error(mrr.error);
+      const today = dayKeySP(new Date());
+      const cm = today.slice(0, 4) === String(year) ? today.slice(0, 7) : `${year}-12`;
       const monthly = new Map<string, Map<string, number>>();
       for (const r of mrr.data) {
         const inner = monthly.get(r.email) ?? new Map<string, number>();
         inner.set(String(r.year_month).slice(0, 7), Number(r.mrr));
         monthly.set(r.email, inner);
       }
-      return { sales: sales.data.map((s) => ({ ...s, mrr: Number(s.mrr) })).filter((s) => !isExcludedSale(s)), monthly };
+      return { sales: sales.data.map((s) => ({ ...s, mrr: Number(s.mrr) })).filter((s) => !isExcludedSale(s) && !hasBonusCurrentMrr(monthly, s.email, cm)), monthly };
     },
   });
 }
