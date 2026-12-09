@@ -201,4 +201,4 @@
 ## Metas Operacionais — Vindi do dia
 - [x] Identificar Vindi no relatório e unificar regras de pagamentos confirmados
 - [x] Recarregar placar automaticamente sem apagar o conteúdo
-- [ ] Executar testes e conferir painel autenticado
+- [x] 17 testes passaram; painel autenticado abriu sem erros e mantém o Metabase como fonte dos dias fechados (09/12 sem vendas Vindi pagas, realizado do dia R$ 0)
