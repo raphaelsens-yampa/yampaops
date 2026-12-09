@@ -1,5 +1,10 @@
 # Roadmap
 
+## Relatórios Comerciais — Novas Vendas × Origem e cohort (09/12/2026)
+- [ ] Criar subseção Sales e primeira aba com visão anual e mês a mês de 2026
+- [ ] Classificar Novo, Recuperado Yampa e Recuperado 4blue pela fonte oficial
+- [ ] Adicionar cohort por origem com LT e LTV, testes e validação no navegador
+
 ## Cohort de campanhas — consulta Vindi ao vivo (09/12/2026)
 - [x] Adicionar botão Vindi com os mesmos critérios da Stripe, preservando o Metabase
 - [x] 4 testes da integração + 7 testes do Cohort passaram; campanha temporária identificou 3/3 clientes e reconsulta preservou o Metabase; dados de teste removidos
