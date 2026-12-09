@@ -7,5 +7,7 @@ FROM (VALUES
   ('Bônus Iluminismo não conta',public.commercial_4blue_recovery_eligible('4blue','yampa','Bônus Iluminismo',179),false),
   ('Bonus Iluminismo sem acento não conta',public.commercial_4blue_recovery_eligible('4blue','yampa','Bonus Iluminismo',179),false),
   ('MRR de 65 não conta',public.commercial_4blue_recovery_eligible('4blue','yampa','+Lucro',65),false),
+  ('Time Financeiro de 1599 conta',public.commercial_4blue_recovery_eligible('4blue','yampa','Time Financeiro',1599),true),
+  ('+Resultado de 1899 conta',public.commercial_4blue_recovery_eligible('4blue','yampa','+Resultado',1899),true),
   ('retorno válido conta',public.commercial_4blue_recovery_eligible('4blue','yampa','+Lucro',179),true)
 ) AS cases(rule,actual,expected);
