@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { cohortStats, monthlyByKind, totalsByKind, type OriginSale } from "@/lib/commercialOriginReport";
+
+const sale = (email: string, sale_date: string, kind: OriginSale["kind"], mrr: number): OriginSale =>
+  ({ email, sale_date, kind, mrr, origin_source: "metabase" });
+
+describe("Novas Vendas × Origem", () => {
+  const sales = [
+    sale("a@x", "2026-01-10", "novo", 100),
+    sale("b@x", "2026-01-20", "recuperado_yampa", 200),
+    sale("c@x", "2026-03-05", "recuperado_4blue", 65),
+  ];
+
+  it("soma quantidade e MRR por origem no ano", () => {
+    const t = totalsByKind(sales);
+    expect(t.novo).toEqual({ count: 1, mrr: 100 });
+    expect(t.recuperado_yampa).toEqual({ count: 1, mrr: 200 });
+    expect(t.recuperado_4blue).toEqual({ count: 1, mrr: 65 });
+  });
+
+  it("gera os 12 meses e separa as safras", () => {
+    const m = monthlyByKind(sales, 2026);
+    expect(m).toHaveLength(12);
+    expect(m[0].novo.count).toBe(1);
+    expect(m[0].recuperado_yampa.mrr).toBe(200);
+    expect(m[1].novo.count).toBe(0);
+    expect(m[2].recuperado_4blue.count).toBe(1);
+  });
+
+  it("LT para no primeiro mês sem MRR e LTV soma o MRR observado", () => {
+    const monthly = new Map([
+      ["a@x", new Map([["2026-01", 100], ["2026-02", 120], ["2026-03", 120]])],
+      ["b@x", new Map([["2026-01", 200], ["2026-03", 200]])],
+    ]);
+    const c = cohortStats(sales, monthly, "2026-03");
+    expect(c.novo).toMatchObject({ clients: 1, avgLt: 3, avgLtv: 340, active: 1 });
+    // b sumiu em fevereiro: retorno em março não estende o LT
+    expect(c.recuperado_yampa).toMatchObject({ clients: 1, avgLt: 1, avgLtv: 200, active: 0 });
+    // sem foto no mês da venda usa o MRR da venda
+    expect(c.recuperado_4blue).toMatchObject({ avgLt: 1, avgLtv: 65, active: 1 });
+  });
+});

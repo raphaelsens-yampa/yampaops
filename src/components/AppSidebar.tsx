@@ -277,6 +277,7 @@ export function AppSidebar() {
         { title: "Comissionamento", url: "/comissionamento", icon: DollarSign, area: "comissionamento" },
         { title: "Gerador de Ofertas", url: "/link-builder", icon: Link2, area: "link_builder" },
         { title: "Precificação Serviços", url: "/precificacao", icon: Calculator, area: "precificacao" },
+        { title: "Novas Vendas × Origem", url: "/relatorios-comerciais", icon: BarChart3, area: "commercial_reports", subsection: "Relatórios Comerciais" },
       ],
     },
     // "Estratégia Adquirência" archived

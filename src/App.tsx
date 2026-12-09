@@ -49,6 +49,7 @@ import AgentActivity from "./pages/AgentActivity";
 import Precificacao from "./pages/Precificacao";
 import Comissionamento from "./pages/Comissionamento";
 import CommercialPlanning from "./pages/CommercialPlanning";
+import CommercialReports from "./pages/CommercialReports";
 import CampaignPlanning from "./pages/CampaignPlanning";
 import ChurnAnalysis from "./pages/ChurnAnalysis";
 import OnePageDiretoria from "./pages/OnePageDiretoria";
@@ -156,6 +157,7 @@ function AppRoutes() {
 
       <Route path="/precificacao" element={<RequireArea area="precificacao"><Precificacao /></RequireArea>} />
       <Route path="/comissionamento" element={<RequireArea area="comissionamento"><Comissionamento /></RequireArea>} />
+      <Route path="/relatorios-comerciais" element={<RequireArea area="commercial_reports"><CommercialReports /></RequireArea>} />
       <Route path="/planejamento-comercial" element={<RequireArea area="planejamento_comercial"><CommercialPlanning /></RequireArea>} />
       <Route path="/profile" element={<ProfilePage />} />
       <Route path="/one-page-diretoria" element={<RequireArea area="one_page_diretoria"><OnePageDiretoria /></RequireArea>} />

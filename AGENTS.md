@@ -39,3 +39,4 @@
 - Vindi sales: `vindi-sync` writes paid bills/cancellations into `stripe_conversions`/`stripe_churn_events` (`vindi_*` ids), so panels consolidate both gateways.
 
 - Operational scoreboard and report share `operationalPaidOperation` for paid-only growth; event IDs identify Vindi even when attribution comes from the price map, avoiding gateway mislabeling.
+- Relatórios Comerciais (Novas Vendas × Origem) read `commercial_origin_sales`/`commercial_origin_cohort_mrr` RPCs and compute totals and LT/LTV in `src/lib/commercialOriginReport.ts` (pure, tested); recovered origin is resolved in SQL from churn history then last active snapshot, so the classification lives in one place.

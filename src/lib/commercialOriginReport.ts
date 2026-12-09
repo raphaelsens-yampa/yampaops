@@ -1,0 +1,89 @@
+/**
+ * Relatórios Comerciais — Novas Vendas × Origem.
+ * "Novo" = novo pagante oficial do Metabase; recuperados pela origem que o
+ * cliente tinha antes do cancelamento (calculada no banco).
+ */
+export type OriginKind = "novo" | "recuperado_yampa" | "recuperado_4blue";
+export const ORIGIN_KINDS: OriginKind[] = ["novo", "recuperado_yampa", "recuperado_4blue"];
+export const ORIGIN_LABEL: Record<OriginKind, string> = {
+  novo: "Novo (CNPJ nunca cliente)",
+  recuperado_yampa: "Recuperado Yampa",
+  recuperado_4blue: "Recuperado 4blue",
+};
+
+export interface OriginSale {
+  email: string;
+  sale_date: string;
+  kind: OriginKind;
+  mrr: number;
+  origin_source: string;
+}
+
+export interface KindTotals { count: number; mrr: number }
+export type MonthRow = { month: string } & Record<OriginKind, KindTotals>;
+
+const empty = (): Record<OriginKind, KindTotals> => ({
+  novo: { count: 0, mrr: 0 }, recuperado_yampa: { count: 0, mrr: 0 }, recuperado_4blue: { count: 0, mrr: 0 },
+});
+
+export function totalsByKind(sales: OriginSale[]): Record<OriginKind, KindTotals> {
+  const out = empty();
+  for (const s of sales) { out[s.kind].count++; out[s.kind].mrr += Number(s.mrr) || 0; }
+  return out;
+}
+
+/** Linhas de jan..dez do ano, preenchendo meses sem vendas. */
+export function monthlyByKind(sales: OriginSale[], year: number): MonthRow[] {
+  return Array.from({ length: 12 }, (_, i) => {
+    const month = `${year}-${String(i + 1).padStart(2, "0")}`;
+    return { month, ...totalsByKind(sales.filter((s) => s.sale_date.slice(0, 7) === month)) };
+  });
+}
+
+const idx = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1;
+
+export interface CohortStats { clients: number; initialMrr: number; avgLt: number | null; avgLtv: number | null; revenue: number; active: number }
+
+/**
+ * LT = meses consecutivos com MRR na foto mensal a partir do mês da venda
+ * (o mês da venda sempre conta); LTV = soma do MRR desses meses.
+ * Cada cliente entra uma vez por origem, pela primeira venda do ano.
+ */
+export function cohortStats(
+  sales: OriginSale[],
+  monthly: Map<string, Map<string, number>>,
+  currentMonth: string,
+): Record<OriginKind, CohortStats> {
+  const first = new Map<string, OriginSale>();
+  for (const s of [...sales].sort((a, b) => a.sale_date.localeCompare(b.sale_date))) {
+    const key = `${s.kind}|${s.email}`;
+    if (!first.has(key)) first.set(key, s);
+  }
+  const acc: Record<OriginKind, { n: number; init: number; lt: number; rev: number; active: number }> = {
+    novo: { n: 0, init: 0, lt: 0, rev: 0, active: 0 },
+    recuperado_yampa: { n: 0, init: 0, lt: 0, rev: 0, active: 0 },
+    recuperado_4blue: { n: 0, init: 0, lt: 0, rev: 0, active: 0 },
+  };
+  const end = idx(currentMonth);
+  for (const s of first.values()) {
+    const a = acc[s.kind];
+    const mine = monthly.get(s.email);
+    const start = idx(s.sale_date);
+    let lt = 0, rev = 0;
+    for (let m = start; m <= end; m++) {
+      const ym = `${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}`;
+      const v = mine?.get(ym);
+      if (m === start) { lt++; rev += v ?? Number(s.mrr); continue; }
+      if (!v || v <= 0) break;
+      lt++; rev += v;
+    }
+    a.n++; a.init += Number(s.mrr) || 0; a.lt += lt; a.rev += rev;
+    if (lt === end - start + 1) a.active++;
+  }
+  const out = {} as Record<OriginKind, CohortStats>;
+  for (const k of ORIGIN_KINDS) {
+    const a = acc[k];
+    out[k] = { clients: a.n, initialMrr: a.init, avgLt: a.n ? a.lt / a.n : null, avgLtv: a.n ? a.rev / a.n : null, revenue: a.rev, active: a.active };
+  }
+  return out;
+}
