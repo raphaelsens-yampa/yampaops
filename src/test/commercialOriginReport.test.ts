@@ -125,3 +125,16 @@ describe("Novas Vendas × Origem", () => {
     expect(c.recuperado_4blue).toMatchObject({ avgLt: 1, avgLtv: 65, active: 1 });
   });
 });
+
+import { planFamily as pf, isExcludedPlan as ex } from "@/lib/planFamilies";
+describe("enquadramento BPO e Bônus Iluminismo", () => {
+  it("planos com BPO entram em Time Financeiro", () => {
+    expect(pf("BPO Pleno")).toBe("Time Financeiro");
+    expect(pf("Setup BPO Junior")).toBe("Time Financeiro");
+    expect(pf("BPO Sênior - Sales Duda")).toBe("Time Financeiro");
+  });
+  it("Bônus Iluminismo fica fora da distribuição", () => {
+    expect(ex("Bônus Iluminismo")).toBe(true);
+    expect(ex("+Controle")).toBe(false);
+  });
+});

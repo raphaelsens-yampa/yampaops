@@ -11,9 +11,14 @@ const FAMILIES: { name: PlanFamily; aliases: string[]; color: string }[] = [
 /** Only explicit aliases and their billing suffixes may enter a family. */
 export function planFamily(name: string): PlanFamily | null {
   const normalized = name.trim().toLowerCase();
+  if (/\bbpo\b/.test(normalized)) return "Time Financeiro";
   return FAMILIES.find((family) => family.aliases.some((alias) => normalized === alias || normalized.startsWith(`${alias} - `)))?.name ?? null;
 }
 
 export function planColor(name: string): string {
   return FAMILIES.find((family) => family.name === planFamily(name))?.color ?? "hsl(var(--muted-foreground))";
+}
+/** Bônus Iluminismo is a bonus plan, kept out of plan-mix analysis. */
+export function isExcludedPlan(name: string): boolean {
+  return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase().startsWith("bonus iluminismo");
 }

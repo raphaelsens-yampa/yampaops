@@ -3,7 +3,7 @@
  * "Novo" = novo pagante oficial do Metabase; recuperados pela origem que o
  * cliente tinha antes do cancelamento (calculada no banco).
  */
-import { planFamily } from "@/lib/planFamilies";
+import { isExcludedPlan, planFamily } from "@/lib/planFamilies";
 
 export type OriginKind = "novo" | "recuperado_yampa" | "recuperado_4blue";
 export const ORIGIN_KINDS: OriginKind[] = ["novo", "recuperado_yampa", "recuperado_4blue"];
@@ -58,6 +58,7 @@ export function planDistribution(sales: OriginSale[], monthly: Map<string, Map<s
   const groups = new Map<string, PlanDistribution>();
   for (const sale of sales) {
     const rawPlan = sale.plan?.trim() || "Sem plano identificado";
+    if (isExcludedPlan(rawPlan)) continue;
     const plan = planFamily(rawPlan) ?? rawPlan;
     const key = `${sale.kind}|${plan}`;
     const row = groups.get(key) ?? { kind: sale.kind, plan, count: 0, mrr: 0, active: 0 };
