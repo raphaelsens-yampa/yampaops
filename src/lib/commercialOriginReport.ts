@@ -44,6 +44,10 @@ const idx = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7))
 
 export interface CohortStats { clients: number; initialMrr: number; avgLt: number | null; avgLtv: number | null; arpa: number | null; revenue: number; active: number }
 
+export function activePercentage(stats: Pick<CohortStats, "clients" | "active">): number | null {
+  return stats.clients > 0 ? stats.active / stats.clients * 100 : null;
+}
+
 /**
  * LT = meses consecutivos com MRR na foto mensal a partir do mês da venda
  * (o mês da venda sempre conta); LTV = soma do MRR desses meses.

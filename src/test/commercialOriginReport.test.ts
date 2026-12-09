@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cohortStats, monthlyByKind, totalsByKind, type OriginSale } from "@/lib/commercialOriginReport";
+import { activePercentage, cohortStats, monthlyByKind, totalsByKind, type OriginSale } from "@/lib/commercialOriginReport";
 
 const sale = (email: string, sale_date: string, kind: OriginSale["kind"], mrr: number): OriginSale =>
   ({ email, sale_date, kind, mrr, origin_source: "metabase" });
@@ -44,6 +44,24 @@ describe("Novas Vendas × Origem", () => {
     expect(c.recuperado_yampa.arpa).toBe(300);
     expect(c.recuperado_4blue.arpa).toBe(65);
     expect(cohortStats([], monthly, "2026-02").novo.arpa).toBeNull();
+  });
+
+  it("calcula o percentual que permanece ativo por origem em cada safra", () => {
+    const entries = [
+      sale("n1@x", "2026-01-10", "novo", 100),
+      sale("n2@x", "2026-01-20", "novo", 100),
+      sale("y@x", "2026-01-20", "recuperado_yampa", 200),
+      sale("b@x", "2026-01-20", "recuperado_4blue", 65),
+    ];
+    const monthly = new Map([
+      ["n1@x", new Map([["2026-02", 100]])],
+      ["b@x", new Map([["2026-02", 65]])],
+    ]);
+    const stats = cohortStats(entries, monthly, "2026-02");
+    expect(activePercentage(stats.novo)).toBe(50);
+    expect(activePercentage(stats.recuperado_yampa)).toBe(0);
+    expect(activePercentage(stats.recuperado_4blue)).toBe(100);
+    expect(activePercentage(cohortStats([], monthly, "2026-02").novo)).toBeNull();
   });
 
   it("LT para no primeiro mês sem MRR e LTV soma o MRR observado", () => {

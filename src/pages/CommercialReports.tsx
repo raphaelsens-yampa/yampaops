@@ -10,7 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPaged } from "@/lib/supabasePaged";
 import { dayKeySP } from "@/lib/stripeConversions";
 import {
-  ORIGIN_KINDS, ORIGIN_LABEL, cohortStats, monthlyByKind, totalsByKind, type OriginSale,
+  ORIGIN_KINDS, ORIGIN_LABEL, activePercentage, cohortStats, monthlyByKind, totalsByKind, type OriginSale,
 } from "@/lib/commercialOriginReport";
 
 const brl = (v: number | null | undefined) =>
@@ -129,10 +129,20 @@ function NewSalesByOrigin({ year }: { year: number }) {
           </div>
           <div className="overflow-x-auto">
             <Table>
-              <TableHeader><TableRow>
-                <TableHead>Safra</TableHead>
-                {ORIGIN_KINDS.map((k) => <TableHead key={k} className="text-right" colSpan={3}>{ORIGIN_LABEL[k]} · clientes / LT / LTV</TableHead>)}
-              </TableRow></TableHeader>
+              <TableHeader>
+                <TableRow>
+                  <TableHead rowSpan={2}>Safra</TableHead>
+                  {ORIGIN_KINDS.map((k) => <TableHead key={k} className="text-center" colSpan={4}>{ORIGIN_LABEL[k]}</TableHead>)}
+                </TableRow>
+                <TableRow>
+                  {ORIGIN_KINDS.map((k) => [
+                    <TableHead key={`${k}-n`} className="text-right whitespace-nowrap">Clientes</TableHead>,
+                    <TableHead key={`${k}-lt`} className="text-right whitespace-nowrap">LT</TableHead>,
+                    <TableHead key={`${k}-ltv`} className="text-right whitespace-nowrap">LTV</TableHead>,
+                    <TableHead key={`${k}-active`} className="text-right whitespace-nowrap">% Permanece Ativo</TableHead>,
+                  ])}
+                </TableRow>
+              </TableHeader>
               <TableBody>
                 {safras.map(({ month, stats }) => (
                   <TableRow key={month}>
@@ -141,6 +151,7 @@ function NewSalesByOrigin({ year }: { year: number }) {
                       <TableCell key={`${k}-n`} className="text-right tabular-nums">{stats[k].clients}</TableCell>,
                       <TableCell key={`${k}-lt`} className="text-right tabular-nums">{num(stats[k].avgLt)}</TableCell>,
                       <TableCell key={`${k}-ltv`} className="text-right tabular-nums text-muted-foreground">{brl(stats[k].avgLtv)}</TableCell>,
+                      <TableCell key={`${k}-active`} className="text-right tabular-nums">{stats[k].clients ? `${num(activePercentage(stats[k]))}%` : "—"}</TableCell>,
                     ])}
                   </TableRow>
                 ))}
