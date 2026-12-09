@@ -14,7 +14,7 @@ export interface CohortContact {
   name: string | null;
   offer: string | null;
   activated_at: string | null;
-  /** Telefone salvo pela consulta em tempo real na Stripe. */
+  /** Telefone salvo pela consulta em tempo real na Stripe ou na Vindi. */
   phone?: string | null;
 }
 
@@ -69,6 +69,7 @@ export const SOURCE_LABEL: Record<string, string> = {
   metabase: "Metabase",
   stripe: "Stripe",
   stripe_live: "Stripe (ao vivo)",
+  vindi_live: "Vindi (ao vivo)",
 };
 
 export const CHURN_SOURCE_LABEL: Record<string, string> = {
@@ -76,6 +77,7 @@ export const CHURN_SOURCE_LABEL: Record<string, string> = {
   metabase: "Histórico Metabase",
   planilha: "Planilha manual",
   stripe: "Stripe",
+  vindi: "Vindi",
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;

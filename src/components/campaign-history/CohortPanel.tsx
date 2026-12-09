@@ -60,9 +60,11 @@ export function CohortPanel({ campaigns, campaign, onChangeCampaign }: Props) {
   const [listOpen, setListOpen] = useState(false);
   const [churnOpen, setChurnOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [stripeFilling, setStripeFilling] = useState(false);
-  const [stripeProgress, setStripeProgress] = useState<{ done: number; total: number } | null>(null);
-  const stripeCancelRef = useRef(false);
+  const [liveGateway, setLiveGateway] = useState<"stripe" | "vindi" | null>(null);
+  const [liveProgress, setLiveProgress] = useState<{ done: number; total: number } | null>(null);
+  const liveCancelRef = useRef(false);
+  const stripeFilling = liveGateway === "stripe";
+  const vindiFilling = liveGateway === "vindi";
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [tableOpen, setTableOpen] = useState(true);
@@ -104,7 +106,7 @@ export function CohortPanel({ campaigns, campaign, onChangeCampaign }: Props) {
     enabled: !!contactsQ.data?.length,
     queryFn: async () => {
       const emails = [...new Set((contactsQ.data ?? []).flatMap((c) => [c.email_norm, c.email]))];
-      // Telefone já salvo pela consulta em tempo real na Stripe.
+      // Telefone já salvo pela consulta em tempo real na Stripe ou na Vindi.
       const own: { email: string | null; phone: string | null }[] = (contactsQ.data ?? [])
         .filter((c) => c.phone)
         .map((c) => ({ email: c.email_norm, phone: c.phone ?? null }));
@@ -131,7 +133,7 @@ export function CohortPanel({ campaigns, campaign, onChangeCampaign }: Props) {
         preChurn.push(...preChurnRes.data.map((c) => ({ email: c.email_norm, phone: c.phone })));
         churned.push(...churnRes.data.map((c) => ({ email: c.email, phone: c.cell_phone })));
       }
-      // Ordem de confiança: Stripe ao vivo > CRM > Chatwoot > campanhas de venda > pré-churn > churn (Metabase).
+      // Ordem de confiança: gateway ao vivo > CRM > Chatwoot > campanhas de venda > pré-churn > churn (Metabase).
       return cohortPhoneMap([own, crm, chat, sales, preChurn, churned]);
     },
   });
@@ -336,11 +338,12 @@ export function CohortPanel({ campaigns, campaign, onChangeCampaign }: Props) {
     }
   };
 
-  const fillFromStripe = async (mode: "missing" | "all" = "missing") => {
-    if (!campaignId) return;
-    setStripeFilling(true);
-    setStripeProgress(null);
-    stripeCancelRef.current = false;
+  const fillFromGateway = async (gateway: "stripe" | "vindi", mode: "missing" | "all" = "missing") => {
+    if (!campaignId || liveGateway) return;
+    const gatewayLabel = gateway === "stripe" ? "Stripe" : "Vindi";
+    setLiveGateway(gateway);
+    setLiveProgress(null);
+    liveCancelRef.current = false;
     try {
       let offset = 0;
       let total = 0;
@@ -348,8 +351,8 @@ export function CohortPanel({ campaigns, campaign, onChangeCampaign }: Props) {
       let safety = 0;
       const allErrors: string[] = [];
       while (safety++ < 500) {
-        if (stripeCancelRef.current) break;
-        const { data, error } = await supabase.functions.invoke("cohort-stripe-live", {
+        if (liveCancelRef.current) break;
+        const { data, error } = await supabase.functions.invoke(`cohort-${gateway}-live`, {
           body: { campaign_id: campaignId, mode, offset, batch_size: 40, time_budget_ms: 60000 },
         });
         if (error) throw error;
@@ -359,21 +362,21 @@ export function CohortPanel({ campaigns, campaign, onChangeCampaign }: Props) {
         if (Array.isArray(d.errors)) allErrors.push(...d.errors);
         const done = d.done || d.next_offset == null;
         offset = Number(d.next_offset ?? total);
-        setStripeProgress({ done: Math.min(offset, total), total });
+        setLiveProgress({ done: Math.min(offset, total), total });
         if (done) break;
         if (!Number(d.processed ?? 0)) break;
       }
-      await Promise.all([resultsQ.refetch(), curveQ.refetch()]);
+      await Promise.all([resultsQ.refetch(), curveQ.refetch(), contactsQ.refetch()]);
       toast({
-        title: stripeCancelRef.current ? "Consulta interrompida" : "Consulta na Stripe concluída",
-        description: `${matched} de ${total} e-mail(s) identificados na Stripe.${allErrors.length ? ` ${allErrors.length} erro(s).` : ""}`,
+        title: liveCancelRef.current ? "Consulta interrompida" : `Consulta na ${gatewayLabel} concluída`,
+        description: `${matched} de ${total} e-mail(s) identificados na ${gatewayLabel}.${allErrors.length ? ` ${allErrors.length} erro(s).` : ""}`,
       });
     } catch (e) {
-      toast({ title: "Erro na consulta Stripe", description: String((e as Error)?.message ?? e), variant: "destructive" });
+      toast({ title: `Erro na consulta ${gatewayLabel}`, description: String((e as Error)?.message ?? e), variant: "destructive" });
     } finally {
-      setStripeFilling(false);
-      setStripeProgress(null);
-      stripeCancelRef.current = false;
+      setLiveGateway(null);
+      setLiveProgress(null);
+      liveCancelRef.current = false;
     }
   };
 
@@ -487,36 +490,59 @@ export function CohortPanel({ campaigns, campaign, onChangeCampaign }: Props) {
         <Button variant="outline" size="sm" onClick={() => setListOpen(true)} disabled={!campaign}>
           <Users className="h-4 w-4 mr-1" />Lista de clientes
         </Button>
-        <Button size="sm" onClick={refreshCohort} disabled={!campaign || refreshing || !rows.length}>
+        <Button size="sm" onClick={refreshCohort} disabled={!campaign || refreshing || !!liveGateway || !rows.length}>
           <RefreshCw className={`h-4 w-4 mr-1 ${refreshing ? "animate-spin" : ""}`} />
           {refreshing ? "Recalculando…" : "Recalcular cohort"}
         </Button>
         <Button
           variant="secondary"
           size="sm"
-          onClick={() => fillFromStripe("missing")}
-          disabled={!campaign || stripeFilling || refreshing || !rows.length}
+          onClick={() => fillFromGateway("stripe", "missing")}
+          disabled={!campaign || !!liveGateway || refreshing || !rows.length}
           title="Consulta a API da Stripe em tempo real apenas para os contatos não identificados; quando existe, o telefone da conta de cobrança também é salvo"
         >
           <Search className={`h-4 w-4 mr-1 ${stripeFilling ? "animate-pulse" : ""}`} />
           {stripeFilling
-            ? `Consultando Stripe${stripeProgress ? ` (${stripeProgress.done}/${stripeProgress.total})` : "…"}`
+            ? `Consultando Stripe${liveProgress ? ` (${liveProgress.done}/${liveProgress.total})` : "…"}`
             : "Consultar Stripe (ao vivo)"}
         </Button>
-        {stripeFilling ? (
-          <Button variant="ghost" size="sm" onClick={() => { stripeCancelRef.current = true; }}>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() => fillFromGateway("vindi", "missing")}
+          disabled={!campaign || !!liveGateway || refreshing || !rows.length}
+          title="Consulta a API da Vindi em tempo real apenas para os contatos não identificados, sem sobrescrever o Metabase"
+        >
+          <Search className={`h-4 w-4 mr-1 ${vindiFilling ? "animate-pulse" : ""}`} />
+          {vindiFilling
+            ? `Consultando Vindi${liveProgress ? ` (${liveProgress.done}/${liveProgress.total})` : "…"}`
+            : "Consultar Vindi (ao vivo)"}
+        </Button>
+        {liveGateway ? (
+          <Button variant="ghost" size="sm" onClick={() => { liveCancelRef.current = true; }}>
             Cancelar
           </Button>
         ) : (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => fillFromStripe("all")}
-            disabled={!campaign || refreshing || !rows.length}
-            title="Reconsulta na Stripe todos os e-mails da lista, sobrescrevendo os resultados"
-          >
-            Reconsultar todos
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fillFromGateway("stripe", "all")}
+              disabled={!campaign || refreshing || !rows.length}
+              title="Reconsulta na Stripe todos os e-mails da lista, exceto os resultados oficiais do Metabase"
+            >
+              Reconsultar Stripe
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => fillFromGateway("vindi", "all")}
+              disabled={!campaign || refreshing || !rows.length}
+              title="Reconsulta na Vindi todos os e-mails da lista, exceto os resultados oficiais do Metabase"
+            >
+              Reconsultar Vindi
+            </Button>
+          </>
         )}
         <Button
           variant="outline"
