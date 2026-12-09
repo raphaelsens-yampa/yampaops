@@ -1,4 +1,6 @@
-import { conversionGateway } from "./openMonthStripeRealized";
+import { conversionGateway, type Gateway } from "./openMonthStripeRealized";
+
+export type OperationalGrowthType = "Nova Venda" | "Recuperado" | "Upsell";
 
 export interface OperationalPaidConversion {
   payment_status?: string | null;
@@ -12,7 +14,9 @@ export interface OperationalPaidConversion {
 }
 
 /** Stripe and Vindi share paid-only growth rules; renewals are not New MRR. */
-export function operationalPaidOperation(row: OperationalPaidConversion) {
+export function operationalPaidOperation(
+  row: OperationalPaidConversion,
+): { type: OperationalGrowthType; value: number; gateway: Gateway } | null {
   if (row.payment_status !== "paid") return null;
   const ct = String(row.conversion_type || "").toLowerCase();
   const type = ct === "upsell" ? "Upsell" : ct === "new" || ct === "reactivation"
