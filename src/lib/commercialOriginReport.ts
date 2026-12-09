@@ -122,3 +122,31 @@ export function cohortStats(
   }
   return out;
 }
+
+export interface AnalyticalRow {
+  email: string; saleDate: string; safra: string; kind: OriginKind; plan: string; family: string;
+  entryMrr: number; lt: number; ltv: number; active: boolean; currentMrr: number | null; originSource: string;
+}
+
+/** One row per sale, with LT/LTV/active computed by the same rule as the cohort. */
+export function analyticalRows(sales: OriginSale[], monthly: Map<string, Map<string, number>>, currentMonth: string): AnalyticalRow[] {
+  const end = idx(currentMonth);
+  return [...sales].sort((a, b) => a.sale_date.localeCompare(b.sale_date) || a.email.localeCompare(b.email)).map((s) => {
+    const mine = monthly.get(s.email);
+    const start = idx(s.sale_date);
+    let lt = 0, ltv = 0;
+    for (let m = start; m <= end; m++) {
+      const v = mine?.get(`${Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, "0")}`);
+      if (m === start) { lt++; ltv += v ?? Number(s.mrr); continue; }
+      if (!v || v <= 0) break;
+      lt++; ltv += v;
+    }
+    const plan = s.plan?.trim() || "Sem plano identificado";
+    return {
+      email: s.email, saleDate: s.sale_date.slice(0, 10), safra: s.sale_date.slice(0, 7), kind: s.kind, plan,
+      family: isExcludedPlan(plan) ? "Fora da análise de planos" : planFamily(plan) ?? "Sem enquadramento",
+      entryMrr: Number(s.mrr) || 0, lt, ltv, active: lt === end - start + 1,
+      currentMrr: mine?.get(currentMonth) ?? null, originSource: s.origin_source,
+    };
+  });
+}

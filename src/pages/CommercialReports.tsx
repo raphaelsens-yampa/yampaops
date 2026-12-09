@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/Layout";
 import { PlanDistributionSection } from "@/components/commercial/PlanDistributionSection";
+import { AnalyticalExportSection } from "@/components/commercial/AnalyticalExportSection";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -176,6 +177,7 @@ function NewSalesByOrigin({ year }: { year: number }) {
         </CardContent>
       </Card>
       {data && <PlanDistributionSection sales={sales} monthly={data.monthly} currentMonth={currentMonth} year={year} />}
+      {data && <AnalyticalExportSection sales={sales} monthly={data.monthly} currentMonth={currentMonth} year={year} />}
     </div>
   );
 }
