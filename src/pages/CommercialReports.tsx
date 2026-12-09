@@ -12,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPaged } from "@/lib/supabasePaged";
 import { dayKeySP } from "@/lib/stripeConversions";
 import {
-  ORIGIN_KINDS, ORIGIN_LABEL, activePercentage, cohortStats, monthlyByKind, totalsByKind, type OriginSale,
+  ORIGIN_KINDS, ORIGIN_LABEL, activePercentage, cohortStats, isExcludedSale, monthlyByKind, totalsByKind, type OriginSale,
 } from "@/lib/commercialOriginReport";
 
 const brl = (v: number | null | undefined) =>
@@ -39,7 +39,7 @@ function useOriginData(year: number) {
         inner.set(String(r.year_month).slice(0, 7), Number(r.mrr));
         monthly.set(r.email, inner);
       }
-      return { sales: sales.data.map((s) => ({ ...s, mrr: Number(s.mrr) })), monthly };
+      return { sales: sales.data.map((s) => ({ ...s, mrr: Number(s.mrr) })).filter((s) => !isExcludedSale(s)), monthly };
     },
   });
 }

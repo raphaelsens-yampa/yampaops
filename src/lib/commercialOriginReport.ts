@@ -150,3 +150,8 @@ export function analyticalRows(sales: OriginSale[], monthly: Map<string, Map<str
     };
   });
 }
+
+/** Profit/+Lucro at R$65 is the 4blue bonus price, not a real sale: excluded from the whole report. */
+export function isExcludedSale(s: Pick<OriginSale, "plan" | "mrr">): boolean {
+  return planFamily(s.plan ?? "") === "+Lucro" && Math.abs((Number(s.mrr) || 0) - 65) < 0.005;
+}

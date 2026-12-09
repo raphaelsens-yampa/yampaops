@@ -11,3 +11,13 @@ describe("analyticalRows", () => {
     expect(r.family).toBe("+Controle");
   });
 });
+
+import { isExcludedSale } from "@/lib/commercialOriginReport";
+describe("isExcludedSale", () => {
+  it("drops Profit at R$65 only", () => {
+    expect(isExcludedSale({ plan: "Profit", mrr: 65 })).toBe(true);
+    expect(isExcludedSale({ plan: "+Lucro", mrr: 65 })).toBe(true);
+    expect(isExcludedSale({ plan: "Profit", mrr: 178.65 })).toBe(false);
+    expect(isExcludedSale({ plan: "+Controle", mrr: 65 })).toBe(false);
+  });
+});
