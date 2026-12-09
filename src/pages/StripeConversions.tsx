@@ -22,6 +22,7 @@ import { EditPriceDialog, type PriceEditTarget } from "@/components/stripe/EditP
 import { PlanChart } from "@/components/stripe/PlanChart";
 import { AreaChart } from "@/components/stripe/AreaChart";
 import { fetchAllPaged } from "@/lib/supabasePaged";
+import { planColor } from "@/lib/planFamilies";
 import { addedMrr, isConfirmedConversion, subscriptionMrr, matchesConversion, conversionPreset, validDateRange, spRange, planChartGroup, sellerLabelOf, type ConversionFilters, type CampaignContext, type CampaignFilter, type OriginCut } from "@/lib/stripeConversions";
 import { fetchCampaignCouponIds } from "@/components/goals/tactical/campaignCoupons";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -41,12 +42,6 @@ import autoTable from "jspdf-autotable";
 const AREA_COLORS: Record<string, string> = {
   Sales: "hsl(var(--chart-logo))", CX: "hsl(var(--chart-cx))", Marketing: "hsl(var(--warning))",
   Produto: "hsl(var(--success))", Parceria: "hsl(var(--chart-partner))", YampaFin: "hsl(var(--chart-finance))", desconhecida: "hsl(var(--muted-foreground))",
-};
-const planColor = (name: string) => {
-  const palette = Object.values(AREA_COLORS);
-  let hash = 0;
-  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  return palette[hash % palette.length];
 };
 
 const fmtBRL = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

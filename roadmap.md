@@ -1,5 +1,11 @@
 # Roadmap
 
+## Relatórios Comerciais — recuperados 4blue e famílias de planos
+- [x] Excluir retornos 4blue que não voltaram como Yampa fora de Bônus Iluminismo/R$65
+- [x] Unificar aliases e cores dos planos; listar nomes sem enquadramento
+- [x] 22 testes e 7 regras SQL autenticadas passaram; 23 recuperados 4blue / R$6.451,90 conciliados nos gráficos e tabelas
+- [ ] Enquadrar os 9 nomes restantes — aguardando escolha do usuário
+
 ## Relatórios Comerciais — distribuição anual de planos
 - [x] Trazer o plano de cada venda com a classificação existente
 - [x] Tabela por tipo/plano com quantidade, MRR e permanência ativa; pizzas de quantidade e MRR

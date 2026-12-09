@@ -38,6 +38,11 @@
     --chart-cx: 264 55% 48%;
     --chart-partner: 280 50% 55%;
     --chart-finance: 340 65% 50%;
+    --plan-control: 193 87% 65%;
+    --plan-profit: 48 96% 53%;
+    --plan-clarity: 142 71% 45%;
+    --plan-result: 264 55% 48%;
+    --plan-teamfin: 207 88% 18%;
 
 
     --destructive: 0 84% 60%;
@@ -86,6 +91,11 @@
     --chart-logo-soft: 191 100% 88%;
 
     --secondary: 207 88% 18%;
+    --plan-control: 193 87% 65%;
+    --plan-profit: 48 96% 53%;
+    --plan-clarity: 142 71% 45%;
+    --plan-result: 264 55% 60%;
+    --plan-teamfin: 207 70% 35%;
     --secondary-foreground: 193 60% 92%;
 
     --muted: 207 50% 14%;

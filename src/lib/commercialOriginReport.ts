@@ -3,6 +3,8 @@
  * "Novo" = novo pagante oficial do Metabase; recuperados pela origem que o
  * cliente tinha antes do cancelamento (calculada no banco).
  */
+import { planFamily } from "@/lib/planFamilies";
+
 export type OriginKind = "novo" | "recuperado_yampa" | "recuperado_4blue";
 export const ORIGIN_KINDS: OriginKind[] = ["novo", "recuperado_yampa", "recuperado_4blue"];
 export const ORIGIN_LABEL: Record<OriginKind, string> = {
@@ -55,7 +57,8 @@ export interface PlanDistribution { kind: OriginKind; plan: string; count: numbe
 export function planDistribution(sales: OriginSale[], monthly: Map<string, Map<string, number>>, currentMonth: string): PlanDistribution[] {
   const groups = new Map<string, PlanDistribution>();
   for (const sale of sales) {
-    const plan = sale.plan?.trim() || "Sem plano identificado";
+    const rawPlan = sale.plan?.trim() || "Sem plano identificado";
+    const plan = planFamily(rawPlan) ?? rawPlan;
     const key = `${sale.kind}|${plan}`;
     const row = groups.get(key) ?? { kind: sale.kind, plan, count: 0, mrr: 0, active: 0 };
     row.count++;
@@ -67,9 +70,12 @@ export function planDistribution(sales: OriginSale[], monthly: Map<string, Map<s
 }
 
 export function planPieData(rows: PlanDistribution[], metric: "count" | "mrr") {
-  const sorted = rows.map((r) => ({ name: r.plan, value: r[metric] })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
-  if (sorted.length <= 7) return sorted;
-  return [...sorted.slice(0, 6), { name: "Outros planos", value: sorted.slice(6).reduce((sum, r) => sum + r.value, 0) }];
+  const groups = new Map<string, number>();
+  for (const row of rows) {
+    const name = planFamily(row.plan) ?? "Sem enquadramento";
+    groups.set(name, (groups.get(name) ?? 0) + row[metric]);
+  }
+  return [...groups].map(([name, value]) => ({ name, value })).filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
 }
 
 /**

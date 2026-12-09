@@ -23,7 +23,7 @@ const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5, 7)) - 1]}/${ym.s
 
 function useOriginData(year: number) {
   return useQuery({
-    queryKey: ["commercial-origin", "plans", year],
+    queryKey: ["commercial-origin", "plans-4blue-yampa", year],
     queryFn: async () => {
       const [sales, mrr] = await Promise.all([
         fetchAllPaged<OriginSale>(() => (supabase as any).rpc("commercial_origin_plan_sales", { p_year: year }).order("sale_date").order("email").order("plan")),

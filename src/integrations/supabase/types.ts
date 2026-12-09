@@ -7194,6 +7194,15 @@ export type Database = {
         }[]
       }
       close_ativos_pagantes_month: { Args: { p_month?: string }; Returns: Json }
+      commercial_4blue_recovery_eligible: {
+        Args: {
+          p_before: string
+          p_mrr: number
+          p_plan: string
+          p_return: string
+        }
+        Returns: boolean
+      }
       commercial_origin_cohort_mrr: {
         Args: { p_year: number }
         Returns: {

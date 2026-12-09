@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activePercentage, cohortStats, monthlyByKind, planDistribution, planPieData, totalsByKind, type OriginSale } from "@/lib/commercialOriginReport";
+import { planFamily } from "@/lib/planFamilies";
 
 const sale = (email: string, sale_date: string, kind: OriginSale["kind"], mrr: number): OriginSale =>
   ({ email, sale_date, kind, mrr, origin_source: "metabase" });
@@ -22,12 +23,35 @@ describe("Novas Vendas × Origem", () => {
     expect(rows.reduce((sum, r) => sum + r.mrr, 0)).toBe(515);
   });
 
-  it("preserva a soma dos planos menores agrupados em Outros nas pizzas de quantidade e MRR", () => {
+  it("preserva os valores dos planos sem enquadramento sem inventar famílias nas pizzas", () => {
     const rows = Array.from({ length: 9 }, (_, i) => ({ kind: "novo" as const, plan: `Plano ${i}`, count: i + 1, mrr: (i + 1) * 100, active: 0 }));
-    expect(planPieData(rows, "count")).toHaveLength(7);
+    expect(planPieData(rows, "count")).toHaveLength(1);
     expect(planPieData(rows, "count").reduce((sum, r) => sum + r.value, 0)).toBe(45);
     expect(planPieData(rows, "mrr").reduce((sum, r) => sum + r.value, 0)).toBe(4500);
-    expect(planPieData(rows, "count").at(-1)).toEqual({ name: "Outros planos", value: 6 });
+    expect(planPieData(rows, "count").at(-1)).toEqual({ name: "Sem enquadramento", value: 45 });
+  });
+  it.each([
+    ["Control", "+Controle"], ["+Controle - anualidade - parcelado (12x)", "+Controle"],
+    ["Profit", "+Lucro"], ["+Lucro", "+Lucro"],
+    ["Clarity", "+Clareza"], ["+Clareza", "+Clareza"],
+    ["Result", "+Resultado"], ["+Resultado", "+Resultado"],
+    ["TeamFin", "Time Financeiro"], ["+Sucesso", "Time Financeiro"], ["Time Financeiro", "Time Financeiro"],
+    ["BPO Pleno", null], ["Bônus Iluminismo", null], ["Time Financeiro com BPO Junior", null],
+  ])("enquadra somente o alias autorizado %s em %s", (name, expected) => {
+    expect(planFamily(name)).toBe(expected);
+  });
+
+  it("agrupa aliases e periodicidades sem perder a soma de quantidade e MRR", () => {
+    const entries = [
+      { ...sale("a@x", "2026-01-10", "novo", 100), plan: "Control" },
+      { ...sale("b@x", "2026-01-10", "novo", 150), plan: "+Controle - mensalidade" },
+      { ...sale("c@x", "2026-01-10", "novo", 200), plan: "Profit" },
+      { ...sale("d@x", "2026-01-10", "novo", 179), plan: "+Lucro" },
+    ];
+    expect(planDistribution(entries, new Map(), "2026-01")).toEqual([
+      { kind: "novo", plan: "+Controle", count: 2, mrr: 250, active: 2 },
+      { kind: "novo", plan: "+Lucro", count: 2, mrr: 379, active: 2 },
+    ]);
   });
   const sales = [
     sale("a@x", "2026-01-10", "novo", 100),

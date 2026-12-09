@@ -39,5 +39,6 @@
 - Vindi sales: `vindi-sync` writes paid bills/cancellations into `stripe_conversions`/`stripe_churn_events` (`vindi_*` ids), so panels consolidate both gateways.
 
 - Operational scoreboard and report share `operationalPaidOperation` for paid-only growth; event IDs identify Vindi even when attribution comes from the price map, avoiding gateway mislabeling.
-- Commercial reports read `commercial_origin_plan_sales` and `commercial_origin_cohort_mrr`; the legacy sales RPC wraps the enriched one so origin classification stays centralized. Pure helpers in `commercialOriginReport.ts` reconcile sales, cohort and entry-plan distribution; plan retention uses the same uninterrupted cohort criterion, and pie tails preserve totals under Other plans.
+- Commercial reports read `commercial_origin_plan_sales` and `commercial_origin_cohort_mrr`; the legacy sales RPC wraps the enriched one so origin classification and recovery eligibility stay centralized. Pure helpers in `commercialOriginReport.ts` reconcile sales, cohort and entry-plan distribution; plan retention uses the same uninterrupted cohort criterion.
+- Plan charts use `planFamilies.ts` for explicit aliases, billing suffixes and semantic colors; unmapped names remain separately identified, so aliases share distributions without guessing unknown plans.
 - Commercial cohort ARPA uses observed revenue divided by observed customer-months in the shared cohort helper, so different customer lifetimes are weighted consistently with LT/LTV.

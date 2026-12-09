@@ -3,8 +3,8 @@ import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ORIGIN_KINDS, ORIGIN_LABEL, planDistribution, planPieData, type OriginSale } from "@/lib/commercialOriginReport";
+import { planColor, planFamily } from "@/lib/planFamilies";
 
-const COLORS = ["hsl(var(--chart-logo))", "hsl(var(--success))", "hsl(var(--warning))", "hsl(var(--chart-cx))", "hsl(var(--chart-finance))", "hsl(var(--chart-partner))", "hsl(var(--muted-foreground))"];
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const pct = (value: number) => `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
 
@@ -34,7 +34,7 @@ export function PlanDistributionSection({ sales, monthly, currentMonth, year }: 
                 {total > 0 ? <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
                     <Pie data={series} dataKey="value" nameKey="name" outerRadius="85%" isAnimationActive={false} stroke="hsl(var(--background))" strokeWidth={2}>
-                      {series.map((r, i) => <Cell key={r.name} fill={COLORS[i % COLORS.length]} />)}
+                      {series.map((r) => <Cell key={r.name} fill={planColor(r.name)} />)}
                     </Pie>
                     <Tooltip content={({ active, payload }) => {
                       const point = payload?.[0];
@@ -46,8 +46,8 @@ export function PlanDistributionSection({ sales, monthly, currentMonth, year }: 
                 </ResponsiveContainer> : <p className="flex h-full items-center justify-center text-sm text-muted-foreground">Sem vendas no período</p>}
               </div>
               <ul className="space-y-1 text-xs">
-                {series.map((r, i) => <li key={r.name} className="flex items-start justify-between gap-2">
-                  <span className="flex min-w-0 items-start gap-1.5"><svg width="10" height="10" className="mt-0.5 shrink-0" aria-hidden="true"><rect width="10" height="10" rx="2" fill={COLORS[i % COLORS.length]} /></svg><span className="break-words">{r.name}</span></span>
+                {series.map((r) => <li key={r.name} className="flex items-start justify-between gap-2">
+                  <span className="flex min-w-0 items-start gap-1.5"><svg width="10" height="10" className="mt-0.5 shrink-0" aria-hidden="true"><rect width="10" height="10" rx="2" fill={planColor(r.name)} /></svg><span className="break-words">{r.name}</span></span>
                   <span className="shrink-0 tabular-nums">{pct(r.value / total * 100)}</span>
                 </li>)}
               </ul>
@@ -64,7 +64,7 @@ export function PlanDistributionSection({ sales, monthly, currentMonth, year }: 
             <colgroup><col className="w-[36%]" /><col className="w-[13%]" /><col className="w-[23%]" /><col className="w-[14%]" /><col className="w-[14%]" /></colgroup>
             <TableHeader><TableRow><TableHead className="text-left">Plano vendido</TableHead><TableHead className="text-right">Qtd.</TableHead><TableHead className="text-right">MRR vendido</TableHead><TableHead className="text-right">Ativos</TableHead><TableHead className="text-right">% Ativo</TableHead></TableRow></TableHeader>
             <TableBody>
-              {group.map((r) => <TableRow key={r.plan}><TableCell className="break-words font-medium">{r.plan}</TableCell><TableCell className="text-right tabular-nums">{r.count}</TableCell><TableCell className="text-right tabular-nums">{money(r.mrr)}</TableCell><TableCell className="text-right tabular-nums">{r.active}</TableCell><TableCell className="text-right tabular-nums">{pct(r.active / r.count * 100)}</TableCell></TableRow>)}
+              {group.map((r) => <TableRow key={r.plan}><TableCell className="break-words font-medium">{r.plan}{!planFamily(r.plan) && <span className="block text-xs text-muted-foreground">Sem enquadramento</span>}</TableCell><TableCell className="text-right tabular-nums">{r.count}</TableCell><TableCell className="text-right tabular-nums">{money(r.mrr)}</TableCell><TableCell className="text-right tabular-nums">{r.active}</TableCell><TableCell className="text-right tabular-nums">{pct(r.active / r.count * 100)}</TableCell></TableRow>)}
               <TableRow className="bg-muted/50 font-semibold"><TableCell>Total</TableCell><TableCell className="text-right tabular-nums">{total.count}</TableCell><TableCell className="text-right tabular-nums">{money(total.mrr)}</TableCell><TableCell className="text-right tabular-nums">{total.active}</TableCell><TableCell className="text-right tabular-nums">{total.count ? pct(total.active / total.count * 100) : "—"}</TableCell></TableRow>
             </TableBody>
           </Table>
