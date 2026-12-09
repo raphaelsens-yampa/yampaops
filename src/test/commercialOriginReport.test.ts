@@ -27,6 +27,25 @@ describe("Novas Vendas × Origem", () => {
     expect(m[2].recuperado_4blue.count).toBe(1);
   });
 
+  it("calcula ARPA pela receita dividida pelos meses de clientes observados em cada origem", () => {
+    const entries = [
+      sale("a@x", "2026-01-10", "novo", 100),
+      sale("d@x", "2026-02-10", "novo", 200),
+      sale("b@x", "2026-01-20", "recuperado_yampa", 300),
+      sale("c@x", "2026-02-05", "recuperado_4blue", 65),
+    ];
+    const monthly = new Map([
+      ["a@x", new Map([["2026-01", 100], ["2026-02", 150]])],
+      ["d@x", new Map([["2026-02", 200]])],
+      ["b@x", new Map([["2026-01", 300]])],
+    ]);
+    const c = cohortStats(entries, monthly, "2026-02");
+    expect(c.novo.arpa).toBe(150); // (100 + 150 + 200) / 3 meses de clientes
+    expect(c.recuperado_yampa.arpa).toBe(300);
+    expect(c.recuperado_4blue.arpa).toBe(65);
+    expect(cohortStats([], monthly, "2026-02").novo.arpa).toBeNull();
+  });
+
   it("LT para no primeiro mês sem MRR e LTV soma o MRR observado", () => {
     const monthly = new Map([
       ["a@x", new Map([["2026-01", 100], ["2026-02", 120], ["2026-03", 120]])],

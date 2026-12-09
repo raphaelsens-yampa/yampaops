@@ -42,7 +42,7 @@ export function monthlyByKind(sales: OriginSale[], year: number): MonthRow[] {
 
 const idx = (ym: string) => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1;
 
-export interface CohortStats { clients: number; initialMrr: number; avgLt: number | null; avgLtv: number | null; revenue: number; active: number }
+export interface CohortStats { clients: number; initialMrr: number; avgLt: number | null; avgLtv: number | null; arpa: number | null; revenue: number; active: number }
 
 /**
  * LT = meses consecutivos com MRR na foto mensal a partir do mês da venda
@@ -83,7 +83,7 @@ export function cohortStats(
   const out = {} as Record<OriginKind, CohortStats>;
   for (const k of ORIGIN_KINDS) {
     const a = acc[k];
-    out[k] = { clients: a.n, initialMrr: a.init, avgLt: a.n ? a.lt / a.n : null, avgLtv: a.n ? a.rev / a.n : null, revenue: a.rev, active: a.active };
+    out[k] = { clients: a.n, initialMrr: a.init, avgLt: a.n ? a.lt / a.n : null, avgLtv: a.n ? a.rev / a.n : null, arpa: a.lt ? a.rev / a.lt : null, revenue: a.rev, active: a.active };
   }
   return out;
 }
