@@ -29,7 +29,7 @@ import { useProductUsage } from "@/hooks/useProductUsage";
 import { UsageImportDialog } from "@/components/cs-portfolio/UsageImportDialog";
 import { PQL_TIER_LABEL, USAGE_TIER_LABEL } from "@/lib/productUsage";
 import { useCsClientTags, useCsTags } from "@/hooks/useCsTags";
-import { churnedClients, filterByChurnWindow, isStale, type PortfolioStatus } from "@/lib/csChurn";
+import { churnedClients, isStale, portfolioRowsByStatus, type PortfolioStatus } from "@/lib/csChurn";
 import { TaskDialog } from "@/components/cs-portfolio/TaskDialog";
 import { TasksTab } from "@/components/cs-portfolio/TasksTab";
 import { CsTagPicker, CsTagsManager } from "@/components/cs-portfolio/ClientTags";
@@ -46,8 +46,8 @@ export default function CsPortfolio() {
     [status, activeRows, inactiveQ.data],
   );
   const rawRows = useMemo(
-    () => (status === "ativos" ? activeRows : filterByChurnWindow(churnAll, status === "churn_recente" ? 90 : null)),
-    [status, activeRows, churnAll],
+    () => portfolioRowsByStatus(activeRows, status === "ativos" ? [] : inactiveQ.data || [], status),
+    [status, activeRows, inactiveQ.data],
   );
   const churnMonth = useMemo(() => {
     const start = new Date(); start.setDate(1); start.setHours(0, 0, 0, 0);
@@ -168,7 +168,7 @@ export default function CsPortfolio() {
           <div>
             <h1 className="text-2xl font-bold tracking-tight">Carteira de CS</h1>
             <p className="text-sm text-muted-foreground">
-              Controle de clientes ativos pagantes por analista, segmento e cadência de atendimento.
+              Controle de clientes ativos e churns por analista, segmento e cadência de atendimento.
             </p>
             <Badge variant={isStale(lastUpdate ?? null) ? "destructive" : "secondary"} className="mt-2 font-normal">
               {lastUpdate
@@ -241,8 +241,8 @@ export default function CsPortfolio() {
                 <SelectTrigger className="h-9 w-56"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="ativos">Ativos</SelectItem>
-                  <SelectItem value="churn_recente">Churn recente (90 dias)</SelectItem>
-                  <SelectItem value="churn_todos">Todos os churns</SelectItem>
+                  <SelectItem value="churns">Churns</SelectItem>
+                  <SelectItem value="todos">Todos</SelectItem>
                 </SelectContent>
               </Select>
             </div>

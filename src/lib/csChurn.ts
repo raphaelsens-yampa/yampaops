@@ -1,6 +1,6 @@
 import type { CsPortfolioRow } from "@/lib/csPortfolio";
 
-export type PortfolioStatus = "ativos" | "churn_recente" | "churn_todos";
+export type PortfolioStatus = "ativos" | "churns" | "todos";
 export type ChurnRow = CsPortfolioRow & { churned_at?: string | null };
 
 /** Clientes em churn = e-mail sem nenhuma assinatura ativa; mantém a linha inativa mais recente. */
@@ -16,10 +16,16 @@ export function churnedClients(active: CsPortfolioRow[], inactive: ChurnRow[]): 
   return [...byEmail.values()].sort((a, b) => (b.churned_at || "").localeCompare(a.churned_at || ""));
 }
 
-export function filterByChurnWindow(rows: ChurnRow[], days: number | null, now = new Date()): ChurnRow[] {
-  if (days == null) return rows;
-  const cutoff = now.getTime() - days * 86400000;
-  return rows.filter((r) => r.churned_at && new Date(r.churned_at).getTime() >= cutoff);
+/** Situação da carteira: churns mantêm os dados e o CS responsável; Todos reúne as duas visões. */
+export function portfolioRowsByStatus(
+  active: CsPortfolioRow[],
+  inactive: ChurnRow[],
+  status: PortfolioStatus,
+): ChurnRow[] {
+  const churns = churnedClients(active, inactive);
+  if (status === "ativos") return active;
+  if (status === "churns") return churns;
+  return [...active, ...churns];
 }
 
 /** Selo de atualização: atrasado se a base tem mais de 1 dia. */

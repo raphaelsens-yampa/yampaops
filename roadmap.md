@@ -1,5 +1,10 @@
 # Roadmap
 
+## Carteira de CS — clientes ativos e churns (10/12/2026)
+- [x] Manter o CS responsável nos clientes em churn
+- [x] Substituir os filtros por Ativos, Churns e Todos, sem limite de 90 dias
+- [x] Testar a seleção e validar os dados e o encarteiramento na tela
+
 ## Relatórios Comerciais — recuperados 4blue e famílias de planos
 - [x] Excluir retornos 4blue que não voltaram como Yampa fora de Bônus Iluminismo/R$65
 - [x] Unificar aliases e cores dos planos; listar nomes sem enquadramento

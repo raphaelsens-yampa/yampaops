@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { churnedClients, filterByChurnWindow, isStale } from "@/lib/csChurn";
+import { churnedClients, isStale, portfolioRowsByStatus } from "@/lib/csChurn";
 const r = (email: string, churned_at: string | null = null, mrr = 100) => ({ id: email + churned_at, email, mrr, churned_at } as any);
 describe("csChurn", () => {
   it("cliente com troca de plano ainda ativo não é churn", () => {
@@ -10,10 +10,19 @@ describe("csChurn", () => {
     expect(out).toHaveLength(1);
     expect(out[0].mrr).toBe(90);
   });
-  it("churn recente = últimos 90 dias", () => {
-    const now = new Date("2026-11-12T12:00:00Z");
-    const out = filterByChurnWindow([r("c", "2026-11-01"), r("d", "2026-07-01")], 90, now);
-    expect(out.map((x) => x.email)).toEqual(["c"]);
+  it("Churns lista todo o histórico, sem limite de 90 dias", () => {
+    const out = portfolioRowsByStatus([], [r("c@x.com", "2026-11-01"), r("d@x.com", "2024-07-01")], "churns");
+    expect(out.map((x) => x.email)).toEqual(["c@x.com", "d@x.com"]);
+  });
+  it("Todos reúne ativos e churns sem perder o CS responsável", () => {
+    const churn = { ...r("b@x.com", "2026-10-01"), cs_user_id: "cs-1", is_active: false };
+    const out = portfolioRowsByStatus([r("a@x.com")], [churn], "todos");
+    expect(out.map((x) => x.email)).toEqual(["a@x.com", "b@x.com"]);
+    expect(out[1].cs_user_id).toBe("cs-1");
+  });
+  it("Ativos não inclui clientes em churn", () => {
+    const out = portfolioRowsByStatus([r("a@x.com")], [r("b@x.com", "2026-10-01")], "ativos");
+    expect(out.map((x) => x.email)).toEqual(["a@x.com"]);
   });
   it("base com mais de 1 dia fica em alerta", () => {
     const now = new Date("2026-11-12T12:00:00Z");
