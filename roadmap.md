@@ -1,5 +1,10 @@
 # Roadmap
 
+## Metas Operacionais — padrão Yampa (10/12/2026)
+- [x] Filtro Todos, 4blue e Yampa com padrão Yampa no painel interno
+- [x] Filtrar metas e realizados; geral como alternativa de Yampa, sem duplicar metas específicas
+- [x] 22 testes passaram; padrão e três filtros validados em Sales/CS sem erros; links existentes de TV abrem ambos os placares
+
 ## Carteira de CS — clientes ativos e churns (10/12/2026)
 - [x] Manter o CS responsável nos clientes em churn
 - [x] Substituir os filtros por Ativos, Churns e Todos, sem limite de 90 dias

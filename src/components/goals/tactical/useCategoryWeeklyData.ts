@@ -8,6 +8,8 @@ import { useGoalScenario } from "@/hooks/useGoalScenario";
 import { useScenarioBaseline } from "@/hooks/useScenarioBaseline";
 import { useGrowthBaselines } from "@/hooks/useGrowthBaselines";
 import { netMrrIncludingYampa20 } from "@/lib/netMrr";
+import { operationalOriginGoals } from "@/lib/operationalOriginGoals";
+import { fetchAllPaged } from "@/lib/supabasePaged";
 import {
   buildOriginShares,
   CATEGORY_SLUG_TO_CLASSIFICATION,
@@ -150,6 +152,7 @@ export function useCategoryWeeklyData(
   coupon: CouponFilter = "all",
   /** Crescimento % a.m. que substitui o cenário (ex.: meta de referência do placar de Sales). */
   growthPctOverride: number | null = null,
+  operationalOriginPolicy = false,
 ): CategoryWeeklyData {
   const [categories, setCategories] = useState<GoalCategory[]>([]);
   const [targets, setTargets] = useState<Map<string, number>>(new Map());
@@ -176,11 +179,11 @@ export function useCategoryWeeklyData(
       const couponFiltered = isCouponFiltered(coupon);
       const [catRes, goalsRes, snapRes, originRes, convRes, churnRes, campaignIds, actualRes] = await Promise.all([
         supabase.from("goal_categories").select("*").eq("is_active", true).order("area").order("name"),
-        supabase
+        fetchAllPaged<any>(() => supabase
           .from("goals")
-          .select("category_id, target_mrr, target_deals, target_tpv, target_pct, period_start, period_end")
+          .select("category_id, target_mrr, target_deals, target_tpv, target_pct, period_start, period_end, origem_cliente, scope, team_id, user_id, campaign_id")
           .lte("period_start", endKey)
-          .gte("period_end", startKey),
+          .gte("period_end", startKey).order("id")),
         supabase
           .from("metas_snapshot_diario")
           .select("data, category_id, realized_amount, deals_count")
@@ -230,7 +233,8 @@ export function useCategoryWeeklyData(
         scenarioBaseline,
         growthBaselines,
       );
-      for (const g of scenarioGoals) {
+      const selectedGoals = operationalOriginPolicy ? operationalOriginGoals(scenarioGoals, origin) : scenarioGoals;
+      for (const g of selectedGoals) {
         if (!g.category_id) continue;
         const value = (
           Number(g.target_pct || 0) ||
@@ -487,7 +491,7 @@ export function useCategoryWeeklyData(
     return () => {
       cancelled = true;
     };
-  }, [refDate.getFullYear(), refDate.getMonth(), refreshKey, origin, includeYampa20, coupon, scenarioPct, scenarioBaseline?.month, scenarioBaseline?.value, growthBaselines]);
+  }, [refDate.getFullYear(), refDate.getMonth(), refreshKey, origin, includeYampa20, coupon, scenarioPct, scenarioBaseline?.month, scenarioBaseline?.value, growthBaselines, operationalOriginPolicy]);
 
   return { categories, targets, series, noOriginSplit, couponShares, actualSnapshotDate, loading };
 }

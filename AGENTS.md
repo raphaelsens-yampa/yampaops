@@ -1,4 +1,5 @@
 # Architecture decisions
+- Operational origin targets use a scoped pure selector after scenario adjustment, resolving explicit Yampa before general fallback and linked tactical goal origins, so other goal screens keep their existing behavior.
 - Monthly origin NET MRR is the difference between that origin's current as-of active-paying MRR and its immediately preceding month-end MRR; missing baselines remain unavailable, keeping NET aligned with total MRR growth without relying on incomplete classified flows.
 - Growth scenario factors use only general goals and never modify explicit origin goals without an origin-specific baseline, preventing origin targets from diluting general projections.
 - Operational daily actuals use confirmed Stripe and Vindi payments for today or days beyond the closed snapshot (and unavailable daily values), preserving valid closed zeros; internal and TV boards share this resolution.

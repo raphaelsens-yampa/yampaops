@@ -34,6 +34,7 @@ import {
 } from "@/lib/origins";
 import { isCountedSale, salesCountForRange, salesTargetForRange, type SalesGoal } from "@/lib/operationalSalesCount";
 import { operationalPaidOperation } from "@/lib/operationalPaidOperation";
+import { operationalOriginGoals, OPERATIONAL_DEFAULT_ORIGIN } from "@/lib/operationalOriginGoals";
 
 type OperationalArea = "sales" | "cs";
 
@@ -99,10 +100,10 @@ export function OperationalGoals({ tvArea }: { tvArea?: OperationalArea } = {}) 
       cancelled = true;
     };
   }, [refMonthKey, supabase, refReloadKey]);
-  const [origin, setOrigin] = useState<OriginFilter>("all");
+  const [origin, setOrigin] = useState<OriginFilter>(tvArea ? "all" : OPERATIONAL_DEFAULT_ORIGIN);
   const originFiltered = isOriginFiltered(origin);
   const { categories, targets, series, actualSnapshotDate, loading } = useCategoryWeeklyData(
-    refMonth, 0, origin, false, "all", area === "sales" ? salesRefPct : null,
+    refMonth, 0, origin, false, "all", area === "sales" ? salesRefPct : null, true,
   );
   const [monthlyRealized, setMonthlyRealized] = useState<Map<string, number>>(new Map());
   const [monthlyLoading, setMonthlyLoading] = useState(true);
@@ -126,15 +127,21 @@ export function OperationalGoals({ tvArea }: { tvArea?: OperationalArea } = {}) 
       if (!metric) return;
       const { data } = await fetchAllPaged<any>(() => supabase
         .from("tactical_goals")
-        .select("period_start, period_end, daily_target")
+        .select("period_start, period_end, daily_target, derived_from_goal_id, metric_id")
         .eq("metric_id", (metric as any).id)
         .is("team_id", null)
         .is("user_id", null)
         .order("period_end").order("id") as any);
-      if (!cancelled) setSalesGoals(((data as any[]) || []) as SalesGoal[]);
+      const rows = (data as any[]) || [];
+      const ids = [...new Set(rows.map((g) => g.derived_from_goal_id).filter(Boolean))];
+      const { data: sourceGoals } = ids.length
+        ? await fetchAllPaged<any>(() => supabase.from("goals").select("id, origem_cliente").in("id", ids).order("id"))
+        : { data: [] };
+      const origins = new Map((sourceGoals ?? []).map((g: any) => [g.id, g.origem_cliente]));
+      if (!cancelled) setSalesGoals(operationalOriginGoals(rows.map((g) => ({ ...g, origem_cliente: origins.get(g.derived_from_goal_id) ?? null })), origin));
     })();
     return () => { cancelled = true; };
-  }, [supabase]);
+  }, [supabase, origin]);
 
   useEffect(() => {
     if (!allowedAreas.includes(area) && allowedAreas[0]) setArea(allowedAreas[0]);
@@ -298,7 +305,7 @@ export function OperationalGoals({ tvArea }: { tvArea?: OperationalArea } = {}) 
       .map((id) => {
         if (useStripeMonth) {
           const slug = categories.find((c) => c.id === id)?.slug as keyof OpenMonthSales | undefined;
-          if (slug && (OPEN_MONTH_STRIPE_SLUGS as readonly string[]).includes(slug)) return openMonthSales![slug];
+          if (slug && openMonthSales && (OPEN_MONTH_STRIPE_SLUGS as readonly string[]).includes(slug)) return openMonthSales[slug];
         }
         if (!originFiltered) return monthlyRealized.get(id);
         const slug = categories.find((c) => c.id === id)?.slug;
@@ -455,7 +462,7 @@ export function OperationalGoals({ tvArea }: { tvArea?: OperationalArea } = {}) 
                   <SelectTrigger className="h-9 w-[140px]" aria-label="Origem"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {ORIGIN_OPTIONS.map((o) => (
-                      <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                      <SelectItem key={o.value} value={o.value}>{o.value === "all" ? "Todos" : o.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
