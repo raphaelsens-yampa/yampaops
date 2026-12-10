@@ -10,7 +10,7 @@ import { isOriginFiltered, stripeConversionOrigin, type OriginFilter } from "@/l
 import { operationalPaidOperation, operationCovered } from "@/lib/operationalPaidOperation";
 
 type OpType = "Nova Venda" | "Recuperado" | "Upsell" | "Churn" | "Downsell";
-interface Row { origin?: string; key: string; client: string; plan: string; date: string; type: OpType; channel: string; seller: string; value: number }
+interface Row { origin?: string; operationArea?: string; key: string; client: string; plan: string; date: string; type: OpType; channel: string; seller: string; value: number }
 
 const CLASS_MAP: Record<string, OpType> = { "novo pagante": "Nova Venda", recuperado: "Recuperado", upsell: "Upsell", downsell: "Downsell" };
 const money = (v: number) => `R$ ${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -86,7 +86,7 @@ export function OperationalMonthReport({ area, monthStartKey, monthEndKey, offic
         if (stripeFrom <= monthEndKey) {
           const { data: convs } = await fetchAllPaged<any>(() =>
             supabase.from("stripe_conversions")
-              .select("id, stripe_event_id, payment_status, customer_email, plan_name, product_name, mrr, mrr_net, delta_mrr, conversion_type, is_reactivation, converted_at, origem_cliente, attribution_source")
+              .select("id, stripe_event_id, payment_status, customer_email, area, plan_name, product_name, mrr, mrr_net, delta_mrr, conversion_type, is_reactivation, converted_at, origem_cliente, attribution_source")
               .eq("payment_status", "paid")
               .gte("converted_at", `${stripeFrom}T03:00:00Z`)
               .lt("converted_at", `${new Date(new Date(`${monthEndKey}T03:00:00Z`).getTime() + 86400000).toISOString()}`)
@@ -99,7 +99,7 @@ export function OperationalMonthReport({ area, monthStartKey, monthEndKey, offic
             if (!email || operationCovered(covered, email, type)) continue;
             covered.add(`${email}|${type}`);
             const d = new Date(new Date(c.converted_at).getTime() - 3 * 3600000).toISOString().slice(0, 10);
-            base.push({ key: `stripe|${c.id}`, client: c.customer_email, plan: c.plan_name || c.product_name || "—", date: d, type, channel: `${gateway === "vindi" ? "Vindi" : gateway === "4blue" ? "4blue" : "Stripe"} (aguardando Metabase)`, origin: stripeConversionOrigin(c), value });
+            base.push({ key: `stripe|${c.id}`, client: c.customer_email, operationArea: c.area || undefined, plan: c.plan_name || c.product_name || "—", date: d, type, channel: `${gateway === "vindi" ? "Vindi" : gateway === "4blue" ? "4blue" : "Stripe"} (aguardando Metabase)`, origin: stripeConversionOrigin(c), value });
           }
         }
       }
@@ -107,12 +107,20 @@ export function OperationalMonthReport({ area, monthStartKey, monthEndKey, offic
 
       const emails = [...new Set(base.map((b) => String(b.client).toLowerCase()))];
       const sellerByEmail = new Map<string, string>();
+      const areaByOperation = new Map<string, string>();
       for (let i = 0; i < emails.length; i += 200) {
         const { data } = await fetchAllPaged<any>(() => supabase.from("stripe_conversions")
-          .select("id, customer_email, assigned_seller_id, converted_at")
-          .in("customer_email", emails.slice(i, i + 200)).not("assigned_seller_id", "is", null)
+          .select("id, customer_email, assigned_seller_id, converted_at, area, payment_status, conversion_type, is_reactivation, mrr, mrr_net, delta_mrr")
+          .in("customer_email", emails.slice(i, i + 200))
           .order("converted_at", { ascending: true }).order("id") as any);
-        (data || []).forEach((c: any) => sellerByEmail.set(String(c.customer_email).toLowerCase(), c.assigned_seller_id));
+        (data || []).forEach((c: any) => {
+          const email = String(c.customer_email).toLowerCase();
+          if (c.assigned_seller_id) sellerByEmail.set(email, c.assigned_seller_id);
+          const operation = operationalPaidOperation(c);
+          if (!operation || !c.area || !c.converted_at) return;
+          const date = new Date(new Date(c.converted_at).getTime() - 3 * 3600000).toISOString().slice(0, 10);
+          areaByOperation.set(`${email}|${date}|${operation.type}`, c.area);
+        });
       }
       const ids = [...new Set(sellerByEmail.values())];
       const names = new Map<string, string>();
@@ -122,7 +130,7 @@ export function OperationalMonthReport({ area, monthStartKey, monthEndKey, offic
       }
       const out: Row[] = base.map((b) => {
         const sid = sellerByEmail.get(String(b.client).toLowerCase());
-        return { ...b, seller: (sid && names.get(sid)) || "—" };
+        return { ...b, operationArea: b.operationArea || areaByOperation.get(`${String(b.client).toLowerCase()}|${b.date.slice(0, 10)}|${b.type}`), seller: (sid && names.get(sid)) || "—" };
       }).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.value - a.value));
       if (!cancelled) { setRows(out); setLoading(false); }
     })();
@@ -148,6 +156,7 @@ export function OperationalMonthReport({ area, monthStartKey, monthEndKey, offic
             <TableHead>Plano</TableHead>
             <TableHead>Data da Operação</TableHead>
             <TableHead>Tipo da Operação</TableHead>
+            <TableHead>Área</TableHead>
             <TableHead>Canal</TableHead>
             <TableHead>Vendedor</TableHead>
             <TableHead className="text-right">Valor do MRR</TableHead>
@@ -160,6 +169,7 @@ export function OperationalMonthReport({ area, monthStartKey, monthEndKey, offic
               <TableCell>{r.plan}</TableCell>
               <TableCell>{br(r.date)}</TableCell>
               <TableCell>{r.type}</TableCell>
+              <TableCell>{r.operationArea || "—"}</TableCell>
               <TableCell className="capitalize">{r.channel}</TableCell>
               <TableCell>{r.seller}</TableCell>
               <TableCell className="text-right font-medium">{money(r.value)}</TableCell>
@@ -168,7 +178,7 @@ export function OperationalMonthReport({ area, monthStartKey, monthEndKey, offic
         </TableBody>
         <TableFooter>
           <TableRow>
-            <TableCell colSpan={6}>{rows.length} operações</TableCell>
+            <TableCell colSpan={7}>{rows.length} operações</TableCell>
             <TableCell className="text-right font-bold">{money(total)}</TableCell>
           </TableRow>
         </TableFooter>
