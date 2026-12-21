@@ -43,3 +43,5 @@
 - Commercial reports read `commercial_origin_plan_sales` and `commercial_origin_cohort_mrr`; the legacy sales RPC wraps the enriched one so origin classification and recovery eligibility stay centralized. Pure helpers in `commercialOriginReport.ts` reconcile sales, cohort and entry-plan distribution; plan retention uses the same uninterrupted cohort criterion.
 - Plan charts use `planFamilies.ts` for explicit aliases, billing suffixes and semantic colors; unmapped names remain separately identified, so aliases share distributions without guessing unknown plans.
 - Commercial cohort ARPA uses observed revenue divided by observed customer-months in the shared cohort helper, so different customer lifetimes are weighted consistently with LT/LTV.
+
+- Annual commercial planning stores shared assumptions separately from official goals; pure top-down, disjoint origin allocation and capacity helpers conserve MRR and are tested, so annual simulations never overwrite monthly or official targets.

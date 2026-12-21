@@ -1,0 +1,3 @@
+ALTER POLICY "Gestores consultam plano anual" ON public.commercial_annual_plans USING ((select public.is_tatico_or_admin((select auth.uid()))));
+ALTER POLICY "Gestores criam plano anual" ON public.commercial_annual_plans WITH CHECK ((select public.is_tatico_or_admin((select auth.uid()))));
+ALTER POLICY "Gestores alteram plano anual" ON public.commercial_annual_plans USING ((select public.is_tatico_or_admin((select auth.uid())))) WITH CHECK ((select public.is_tatico_or_admin((select auth.uid()))));

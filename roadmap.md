@@ -1,5 +1,12 @@
 # Roadmap
 
+## Planejamento Comercial 2027 (21/12/2026)
+- [x] Meta anual R$462 mil registrada separadamente das metas oficiais
+- [x] Top-down com base inicial explícita, churn, pesos mensais, prévia e persistência
+- [x] Split por origem sem sobreposição e referência histórica paga sem 4blue
+- [x] Headcount x Capacidade, equipe selecionável, produtividade e contratações previstas; histórico apenas como referência
+- [x] 36 testes passaram; prévia, distribuição inválida, salvamento, origens, capacidade e recarga validados na tela em plano temporário removido
+
 ## Metas Operacionais — padrão Yampa (10/12/2026)
 - [x] Filtro Todos, 4blue e Yampa com padrão Yampa no painel interno
 - [x] Filtrar metas e realizados; geral como alternativa de Yampa, sem duplicar metas específicas

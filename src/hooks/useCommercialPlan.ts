@@ -223,11 +223,12 @@ export function useCommercialPlan(include4blue = false) {
   );
 
   const avgChurn = useMemo(() => {
-    const lastRealized = [...realized].filter((r) => r.churnMrr != null).pop();
+    const closedRealized = realized.filter((r) => r.yearMonth <= closedThrough);
+    const lastRealized = [...closedRealized].filter((r) => r.churnMrr != null).pop();
     if (!lastRealized) return null;
     // média referente ao próximo mês ainda sem realizado (plano vigente)
-    return averageChurnMrr(realized, addMonths(lastRealized.yearMonth, 1), 3);
-  }, [realized]);
+    return averageChurnMrr(closedRealized, addMonths(lastRealized.yearMonth, 1), 3);
+  }, [realized, closedThrough]);
 
   const lastRealizedMonth = useMemo(
     () => [...realized].filter((r) => r.totalMrr != null).pop() || null,

@@ -19,6 +19,9 @@ import { QuotasPanel } from "@/components/planning/QuotasPanel";
 import { PipelineCoverage } from "@/components/planning/PipelineCoverage";
 import { BaseExpansionPanel } from "@/components/planning/BaseExpansionPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useCommercialAnnualPlan } from "@/hooks/useCommercialAnnualPlan";
+import { CommercialTopDownPanel } from "@/components/planning/CommercialTopDownPanel";
+import { buildAnnualPlan, validateAnnual, type AnnualSettings } from "@/lib/commercialTopDown";
 
 const fmtBRL = (v: number | null | undefined) =>
   v == null ? "—" : `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
@@ -26,8 +29,9 @@ const fmtBRL = (v: number | null | undefined) =>
 const SCENARIO_PRESETS = [0, 5, 10];
 
 export default function CommercialPlanningPage() {
-  const { role, canView } = useAuth();
-  const canEdit = role === "admin" || role === "tatico";
+  const { canView, canEdit: checkEdit } = useAuth();
+  const canEdit = checkEdit("planejamento_comercial");
+  const annual = useCommercialAnnualPlan(2027);
   const [include4blue, setInclude4blue] = useState(false);
   const plan = useCommercialPlan(include4blue);
   const sellerHistory = useSellerMonthHistory(plan.sellers);
@@ -46,11 +50,15 @@ export default function CommercialPlanningPage() {
   }, [funnel.funnels, funnelId]);
 
   const windowMonths = useMemo(() => planWindow(), []);
-  const currentMonth = windowMonths.find((m) => m === windowMonths[3]) || windowMonths[0];
+  const annualSettings = annual.query.data?.settings as AnnualSettings | undefined;
+  const topDownActive = !!annualSettings?.enabled && !validateAnnual(annual.query.data!.target, annualSettings);
+  const currentMonth = topDownActive ? "2027-01" : windowMonths[3] || windowMonths[0];
+
+  useEffect(() => { if (topDownActive) setInclude4blue(false); }, [topDownActive]);
 
   const funnelAvg = useMemo(() => averageFunnelKpis(funnel.kpis), [funnel.kpis]);
 
-  const rows = useMemo(
+  const monthlyRows = useMemo(
     () =>
       buildPlanMonths({
         window: windowMonths,
@@ -64,6 +72,11 @@ export default function CommercialPlanningPage() {
       }),
     [windowMonths, plan.realized, plan.baselines, plan.overridesByMonth, growthPct, plan.avgChurn, funnelAvg.avgTicket, plan.closedThrough],
   );
+
+  const rows = useMemo(() => topDownActive && annualSettings
+    ? buildAnnualPlan(2027, annual.query.data!.target, annualSettings).map(r => ({ ...r, realized: plan.realized.find(m => m.yearMonth === r.yearMonth) || null }))
+    : monthlyRows, [topDownActive, annualSettings, annual.query.data, monthlyRows, plan.realized]);
+  const decemberSeed = monthlyRows.find(r => r.yearMonth === "2026-12")?.mrrEnd ?? null;
 
 
   const [customPct, setCustomPct] = useState("");
@@ -84,7 +97,7 @@ export default function CommercialPlanningPage() {
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <label className="flex items-center gap-2 mr-3 text-xs text-muted-foreground">
-              <Switch checked={include4blue} onCheckedChange={setInclude4blue} />
+              <Switch checked={include4blue} onCheckedChange={setInclude4blue} disabled={topDownActive} />
               Incluir 4blue
             </label>
             <span className="text-xs text-muted-foreground mr-1">Cenário:</span>
@@ -94,6 +107,7 @@ export default function CommercialPlanningPage() {
                 size="sm"
                 variant={growthPct === p ? "default" : "outline"}
                 onClick={() => setScenario(p)}
+                disabled={topDownActive}
               >
                 {p === 0 ? "Cadastrado" : `+${p}% a.m.`}
               </Button>
@@ -103,6 +117,7 @@ export default function CommercialPlanningPage() {
               placeholder="custom %"
               inputMode="decimal"
               value={customPct}
+              disabled={topDownActive}
               onChange={(e) => setCustomPct(e.target.value)}
               onBlur={() => {
                 const v = Number(customPct.replace(",", "."));
@@ -113,7 +128,7 @@ export default function CommercialPlanningPage() {
           </div>
         </div>
 
-        {scenarioActive && (
+        {scenarioActive && !topDownActive && (
           <div className="text-xs text-muted-foreground">
             <Badge variant="outline" className="mr-2">cenário ativo</Badge>
             O plano está simulando <strong>+{growthPct.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}% a.m.</strong> em vez
@@ -132,10 +147,12 @@ export default function CommercialPlanningPage() {
           <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">Carregando plano...</CardContent></Card>
         ) : (
           <>
+            {!include4blue && <CommercialTopDownPanel annual={annual} rows={rows} seed={decemberSeed} avgChurn={plan.avgChurn} sellers={plan.sellers} canEdit={canEdit} />}
+            {include4blue && <p className="text-sm text-muted-foreground">Desative Incluir 4blue para planejar a meta Yampa de 2027.</p>}
             <PlanMrrBridge
               rows={rows}
               loading={plan.loading}
-              canEdit={canEdit}
+              canEdit={canEdit && !topDownActive}
               onSave={plan.saveOverride}
             />
 

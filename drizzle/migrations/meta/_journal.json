@@ -211,6 +211,20 @@
       "when": 1796835655450,
       "tag": "0029_commercial_blank_plan_owner_mapping",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797873226074,
+      "tag": "0030_commercial_annual_topdown",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797873282539,
+      "tag": "0031_commercial_annual_policy_optimization",
+      "breakpoints": true
     }
   ]
 }

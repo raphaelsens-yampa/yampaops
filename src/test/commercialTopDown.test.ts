@@ -1,0 +1,54 @@
+import { describe,expect,it } from 'vitest';
+import { allocateMoney,buildAnnualPlan,capacityForMonth,planningOrigin,validateAnnual,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
+const settings:AnnualSettings={enabled:true,startMrr:320000,churnMrr:18000,weights:Array(12).fill(1),shares:[30,30,20,10,10],sellerIds:['a','b'],capacity:10000,rampPct:100,extraHeadcount:0};
+const ctx={couponIds:new Set(['promo']),manualByEmail:new Map<string,boolean>()};
+const sale:PlanningConversion={customer_email:'cliente@teste.com',origem_cliente:'yampa',coupon_id:null,payment_status:'paid',conversion_type:'new',mrr:300,mrr_net:279};
+describe('Planejamento Top-down 2027',()=>{
+  it('fecha exatamente em R$462 mil em 31/12/2027 e cobre o churn mensal',()=>{
+    const rows=buildAnnualPlan(2027,462000,settings);
+    expect(rows).toHaveLength(12);expect(rows[11].yearMonth).toBe('2027-12');expect(rows[11].mrrEnd).toBe(462000);
+    expect(rows.reduce((a,r)=>a+(r.newMrrTarget||0),0)).toBeCloseTo(142000+216000,2);
+    for(let i=0;i<12;i++){expect(rows[i].mrrEnd).toBeCloseTo((rows[i].mrrStart||0)+(rows[i].newMrrTarget||0)-(rows[i].churnMrrTarget||0),2);if(i)expect(rows[i].mrrStart).toBe(rows[i-1].mrrEnd);}
+  });
+  it('peso zero cobre somente churn; peso dois recebe o dobro do crescimento',()=>{
+    const rows=buildAnnualPlan(2027,462000,{...settings,weights:[0,2,1,...Array(9).fill(0)]});
+    expect(rows[0].newMrrTarget).toBe(18000);expect(rows[1].netMrrTarget).toBeCloseTo((rows[2].netMrrTarget||0)*2,1);expect(rows[11].mrrEnd).toBe(462000);
+  });
+  it('split conserva centavos e não duplica upsell no New MRR',()=>{
+    for(const r of buildAnnualPlan(2027,462000,settings)){const split=allocateMoney(r.newMrrTarget!,settings.shares);expect(split.reduce((a,b)=>a+b,0)).toBeCloseTo(r.newMrrTarget!,2);expect(r.upsellTarget).toBe(split[3]);}
+    expect(allocateMoney(0.01,[1,1,1])).toEqual([0.01,0,0]);
+  });
+  it('rejeita soma diferente de 100%, pesos vazios, base acima da meta e equipe fracionada',()=>{
+    expect(validateAnnual(462000,{...settings,shares:[10,10,10,10,10]})).not.toBeNull();
+    expect(validateAnnual(462000,{...settings,weights:Array(12).fill(0)})).not.toBeNull();
+    expect(validateAnnual(462000,{...settings,startMrr:500000})).not.toBeNull();
+    expect(validateAnnual(462000,{...settings,extraHeadcount:1.5})).not.toBeNull();
+  });
+  it('capacidade considera produtividade e arredonda equipe necessária para cima',()=>{
+    expect(capacityForMonth(25000,2,10000,80)).toEqual({available:16000,coverage:64,required:4,gap:2});
+    expect(capacityForMonth(0,2,10000,100).required).toBe(0);
+    expect(capacityForMonth(25000,2,null,100).required).toBeNull();
+  });
+});
+describe('mix comercial pago sem 4blue',()=>{
+  it('exclui 4blue, conta interna e pagamentos não confirmados',()=>{
+    expect(planningOrigin({...sale,origem_cliente:'4blue'},ctx)).toBeNull();
+    expect(planningOrigin({...sale,customer_email:'lau.marcelly@gmail.com'},ctx)).toBeNull();
+    expect(planningOrigin({...sale,payment_status:'pending'},ctx)).toBeNull();
+  });
+  it('campanha exige cupom configurado e decisão manual prevalece',()=>{
+    expect(planningOrigin({...sale,coupon_id:'promo'},ctx)).toEqual({index:0,value:279});
+    expect(planningOrigin({...sale,coupon_id:'desconto'},ctx)).toEqual({index:1,value:279});
+    expect(planningOrigin({...sale,coupon_id:'promo'},{...ctx,manualByEmail:new Map([['cliente@teste.com',false]])})?.index).toBe(1);
+    expect(planningOrigin(sale,{...ctx,manualByEmail:new Map([['cliente@teste.com',true]])})?.index).toBe(0);
+  });
+  it('recuperação e upsell ficam fora de novas vendas com campanha',()=>{
+    expect(planningOrigin({...sale,coupon_id:'promo',is_reactivation:true},ctx)).toEqual({index:2,value:279});
+    expect(planningOrigin({...sale,coupon_id:'promo',conversion_type:'upsell',delta_mrr:50},ctx)).toEqual({index:3,value:50});
+  });
+  it('BPO avulso é cross-sell, Time Financeiro completo não é',()=>{
+    expect(planningOrigin({...sale,plan_name:'BPO avulso'},ctx)?.index).toBe(4);
+    expect(planningOrigin({...sale,plan_name:'Time Financeiro'},ctx)?.index).toBe(1);
+    expect(planningOrigin({...sale,conversion_type:'renewal'},ctx)).toBeNull();
+  });
+});

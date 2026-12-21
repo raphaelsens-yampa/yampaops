@@ -1,0 +1,98 @@
+import { useState } from 'react';
+import { Target, Users, GitBranch } from 'lucide-react';
+import { toast } from 'sonner';
+import { Card, CardContent } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { allocateMoney, buildAnnualPlan, capacityForMonth, ORIGIN_LABELS, validateAnnual, type AnnualSettings } from '@/lib/commercialTopDown';
+import { addMonths, type PlanRow } from '@/lib/commercialPlan';
+import type { SellerLite } from '@/hooks/useCommercialPlan';
+import type { useCommercialAnnualPlan } from '@/hooks/useCommercialAnnualPlan';
+
+const money=(v:number|null|undefined)=>v==null?'—':`R$ ${v.toLocaleString('pt-BR',{maximumFractionDigits:0})}`;
+const pct=(v:number|null|undefined)=>v==null?'—':`${v.toLocaleString('pt-BR',{maximumFractionDigits:1})}%`;
+const MONTHS=['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
+interface Props {annual:ReturnType<typeof useCommercialAnnualPlan>;rows:PlanRow[];seed:number|null;avgChurn:number|null;sellers:SellerLite[];canEdit:boolean;}
+export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdit}:Props){
+  const [open,setOpen]=useState(false);
+  const [target,setTarget]=useState(462000);
+  const [form,setForm]=useState<AnnualSettings|null>(null);
+  const data=annual.query.data;
+  const saved=data?.settings as AnnualSettings|undefined;
+  const active=!!saved?.enabled;
+  const annualRows=active?rows.filter(r=>r.yearMonth.startsWith('2027-')):[];
+  const [preview,setPreview]=useState(false);
+  const selectedIds=(form?.sellerIds||saved?.sellerIds||[]).filter(id=>sellers.some(s=>s.id===id));
+  const closedMonth=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}).slice(0,7);
+  const historicalMonths=[-3,-2,-1].map(n=>addMonths(closedMonth,n));
+  const historicalPerSeller=selectedIds.length&&annual.history.data?historicalMonths.reduce((sum,m)=>sum+selectedIds.reduce((a,id)=>a+(annual.history.data?.bySeller[m]?.[id]||0),0),0)/historicalMonths.length/selectedIds.length:null;
+  function start(){
+    const hist=annual.history.data;
+    setTarget(data?.target||462000);
+    setForm({enabled:true,startMrr:seed||0,churnMrr:avgChurn==null?NaN:Math.round(avgChurn*100)/100,weights:Array(12).fill(1),shares:hist?.sum?hist.shares:[100,0,0,0,0],sellerIds:sellers.map(s=>s.id),capacity:null,rampPct:100,extraHeadcount:0,...saved});
+    setPreview(false);setOpen(true);
+  }
+  function patch(p:Partial<AnnualSettings>){setForm(f=>f?{...f,...p}:f);setPreview(false);}
+  const issue=form?validateAnnual(target,form):null;
+  const previewRows=form&&!issue?buildAnnualPlan(2027,target,form):[];
+  async function apply(){if(!form||issue||!canEdit)return;try{await annual.save.mutateAsync({target,settings:{...form,enabled:true}});toast.success('Plano Top-down de 2027 salvo e aplicado.');setOpen(false);}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível salvar o plano.');}}
+  async function disable(){if(!saved||!data)return;try{await annual.save.mutateAsync({target:data.target,settings:{...saved,enabled:false}});toast.success('Visualização voltou ao plano mensal cadastrado.');}catch{toast.error('Não foi possível alterar o modo do plano.');}}
+  const newTotal=annualRows.reduce((a,r)=>a+(r.newMrrTarget||0),0);
+  return <Card className="border-primary/30">
+    <CardContent className="pt-6 space-y-5">
+      <div className="flex flex-wrap justify-between gap-3">
+        <div><h2 className="font-heading font-semibold text-lg flex items-center gap-2"><Target className="h-5 w-5 text-primary"/>Meta Comercial 2027</h2><p className="text-sm text-muted-foreground">Yampa · {money(data?.target||462000)} de MRR em 31/12/2027 · sem 4blue</p></div>
+        <div className="flex gap-2 items-start"><Badge variant="outline">{active?'Top-down aplicado':'Meta definida · premissas pendentes'}</Badge>{canEdit&&<Button onClick={start} disabled={annual.query.isLoading||annual.query.isError}>Top-down</Button>}</div>
+      </div>
+      {annual.query.isError&&<p role="alert" className="text-destructive">Não foi possível carregar o plano anual. <Button variant="link" onClick={()=>annual.query.refetch()}>Tentar novamente</Button></p>}
+      {active&&saved?<>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {[['Base inicial informada',money(saved.startMrr)],['Crescimento líquido',money((data?.target||0)-saved.startMrr)],['New MRR no ano',money(newTotal)],['Churn MRR no ano',money(saved.churnMrr*12)]].map(([title,value])=><div key={title} className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">{title}</p><p className="text-lg font-semibold tabular-nums">{value}</p></div>)}
+        </div>
+        <p className="text-xs text-muted-foreground">Plano = base inicial + New MRR − Churn MRR. As premissas ficam salvas; não alteram as metas oficiais. Para editar a curva, use Top-down; o plano mensal anterior permanece preservado.</p>
+        <Tabs defaultValue="origens"><TabsList className="flex-wrap h-auto"><TabsTrigger value="origens"><GitBranch className="h-4 w-4 mr-2"/>Split por origem</TabsTrigger><TabsTrigger value="capacidade"><Users className="h-4 w-4 mr-2"/>Headcount x Capacidade</TabsTrigger></TabsList>
+          <TabsContent value="origens" className="space-y-3">
+            <p className="text-sm text-muted-foreground">Participação no New MRR: {ORIGIN_LABELS.map((l,i)=>`${l} ${pct(saved.shares[i])}`).join(' · ')}. Recuperações, upsell e cross-sell ficam fora das novas vendas com/sem campanha.</p>
+            <div className="overflow-x-auto"><Table><TableHeader><TableRow><TableHead>Mês</TableHead>{ORIGIN_LABELS.map(l=><TableHead key={l} className="text-right">{l}</TableHead>)}<TableHead className="text-right">Total New MRR</TableHead></TableRow></TableHeader><TableBody>{annualRows.map(r=><TableRow key={r.yearMonth}><TableCell>{MONTHS[Number(r.yearMonth.slice(5))-1]}/27</TableCell>{allocateMoney(r.newMrrTarget||0,saved.shares).map((v,i)=><TableCell key={i} className="text-right tabular-nums">{money(v)}</TableCell>)}<TableCell className="text-right font-semibold">{money(r.newMrrTarget)}</TableCell></TableRow>)}<TableRow className="font-semibold"><TableCell>Total anual</TableCell>{ORIGIN_LABELS.map((_,i)=><TableCell key={i} className="text-right">{money(annualRows.reduce((a,r)=>a+allocateMoney(r.newMrrTarget||0,saved.shares)[i],0))}</TableCell>)}<TableCell className="text-right">{money(newTotal)}</TableCell></TableRow></TableBody></Table></div>
+          </TabsContent>
+          <TabsContent value="capacidade" className="space-y-3">
+            <p className="text-sm">Equipe selecionada: <strong>{selectedIds.length}</strong> vendedores ativos + <strong>{saved.extraHeadcount||0}</strong> contratações previstas. Capacidade por pessoa: <strong>{money(saved.capacity)}/mês</strong> · produtividade: {pct(saved.rampPct)}.</p>
+            {saved.capacity==null&&<p className="text-sm text-muted-foreground">Informe a capacidade por vendedor no Top-down para calcular cobertura, equipe necessária e contratações.</p>}
+            <div className="overflow-x-auto"><Table><TableHeader><TableRow>{['Mês','New MRR alvo','Capacidade da equipe','Cobertura','Equipe necessária','Contratações adicionais'].map(l=><TableHead key={l} className="text-right first:text-left">{l}</TableHead>)}</TableRow></TableHeader><TableBody>{annualRows.map(r=>{const c=capacityForMonth(r.newMrrTarget||0,selectedIds.length+(saved.extraHeadcount||0),saved.capacity,saved.rampPct);return <TableRow key={r.yearMonth}><TableCell>{MONTHS[Number(r.yearMonth.slice(5))-1]}/27</TableCell><TableCell className="text-right">{money(r.newMrrTarget)}</TableCell><TableCell className="text-right">{money(c.available)}</TableCell><TableCell className="text-right"><Badge variant={c.coverage!=null&&c.coverage<100?'destructive':'outline'}>{pct(c.coverage)}</Badge></TableCell><TableCell className="text-right">{c.required??'—'}</TableCell><TableCell className="text-right">{c.gap??'—'}</TableCell></TableRow>})}</TableBody></Table></div>
+            <p className="text-xs text-muted-foreground">Simulação de capacidade em New MRR, não volume de leads. Contratações previstas disponíveis desde janeiro; produtividade ajusta rampa/ociosidade. Não é uma previsão automática de contratação.</p>
+          </TabsContent>
+        </Tabs>
+        {canEdit&&<Button variant="outline" onClick={disable} disabled={annual.save.isPending}>Voltar ao plano mensal</Button>}
+      </>:<p className="text-sm text-muted-foreground">Use Top-down para transformar a meta final em uma curva mensal, distribuir o New MRR e dimensionar a equipe.</p>}
+    </CardContent>
+    <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-w-4xl"><DialogHeader><DialogTitle>Planejamento Top-down · 2027</DialogTitle><DialogDescription>Defina as premissas da Yampa. A meta anual permanece separada das metas oficiais.</DialogDescription></DialogHeader>
+      {form&&<div className="space-y-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <NumberField label="MRR final em 31/12/2027 (R$)" value={target} onChange={setTarget}/>
+          <NumberField label="MRR inicial em 01/01/2027 (R$)" value={form.startMrr} onChange={v=>patch({startMrr:v})}/>
+          <NumberField label="Churn MRR mensal previsto (R$)" value={form.churnMrr} onChange={v=>patch({churnMrr:v})}/>
+        </div>
+        <p className="text-xs text-muted-foreground">Base sugerida: projeção de dezembro do plano atual ({money(seed)}), ainda não é fechamento oficial de 2026. Churn sugerido: média dos últimos 3 meses fechados. Revise antes de aplicar.</p>
+        <div><h3 className="font-semibold mb-2">Sazonalidade do crescimento líquido</h3><p className="text-xs text-muted-foreground mb-2">Pesos relativos: 1 distribui igualmente; 2 recebe o dobro; 0 não recebe crescimento líquido, mas cobre o churn.</p><div className="grid grid-cols-4 sm:grid-cols-6 gap-2">{MONTHS.map((m,i)=><NumberField key={m} label={`Peso ${m}`} value={form.weights[i]} onChange={v=>patch({weights:form.weights.map((w,j)=>i===j?v:w)})}/>)}</div></div>
+        <div><h3 className="font-semibold mb-2">Split por origem (% do New MRR)</h3><div className="grid grid-cols-2 sm:grid-cols-5 gap-2">{ORIGIN_LABELS.map((l,i)=><NumberField key={l} label={l} value={form.shares[i]} onChange={v=>patch({shares:form.shares.map((w,j)=>i===j?v:w)})}/>)}</div><p className="text-xs mt-2">Soma: {pct(form.shares.reduce((a,b)=>a+b,0))} · deve totalizar 100%.</p>
+          <Button className="mt-2" size="sm" variant="outline" disabled={!annual.history.data?.sum} onClick={()=>patch({shares:annual.history.data!.shares})}>Usar mix histórico de 2026</Button>
+          <p className="text-xs text-muted-foreground mt-2">Referência: operações pagas registradas de 2026, sem 4blue e sem conta interna; cupons de campanha e decisões manuais. É mix de MRR, não contagem de CNPJ novo. {annual.history.isLoading?'Carregando histórico...':annual.history.isError?'Histórico indisponível; informe as premissas manualmente.':`MRR de operações analisadas: ${money(annual.history.data?.sum)}.`}</p>
+        </div>
+        <div><h3 className="font-semibold mb-2">Headcount x Capacidade</h3><p className="text-xs text-muted-foreground mb-2">Selecione quem participará do plano; não presuma que todo vendedor cadastrado pertence à equipe Yampa.</p><div className="flex flex-wrap gap-3 mb-3">{sellers.map(s=><label key={s.id} className="flex items-center gap-2 text-sm"><Checkbox checked={form.sellerIds.includes(s.id)} onCheckedChange={v=>patch({sellerIds:v?[...form.sellerIds,s.id]:form.sellerIds.filter(id=>id!==s.id)})}/>{s.name}</label>)}</div>
+          <div className="grid sm:grid-cols-3 gap-3"><NumberField label="New MRR por vendedor/mês (R$)" value={form.capacity} onChange={v=>patch({capacity:Number.isNaN(v)?null:v})}/><NumberField label="Produtividade / rampa (%)" value={form.rampPct} onChange={v=>patch({rampPct:v})}/><NumberField label="Contratações previstas" value={form.extraHeadcount||0} onChange={v=>patch({extraHeadcount:v})}/></div>
+          <p className="text-xs text-muted-foreground mt-2">Referência dos selecionados nos últimos 3 meses fechados (inclui meses sem operações): {money(historicalPerSeller)} por vendedor/mês. Sem operações, o histórico não comprova capacidade.</p><Button variant="outline" size="sm" className="mt-2" disabled={!historicalPerSeller} onClick={()=>patch({capacity:Math.round(historicalPerSeller!*100)/100})}>Usar produtividade histórica</Button>
+        </div>
+        {issue&&<p role="alert" className="text-sm text-destructive">{issue}</p>}
+        {preview&&previewRows.length>0&&<div className="bg-muted rounded-lg p-3 text-sm" role="status">Prévia: dezembro fecha em {money(previewRows[11].mrrEnd)} · New MRR anual {money(previewRows.reduce((a,r)=>a+(r.newMrrTarget||0),0))} · crescimento líquido {money(target-form.startMrr)}.</div>}
+        <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={()=>setOpen(false)}>Cancelar</Button><Button variant="outline" disabled={!!issue} onClick={()=>setPreview(true)}>Calcular prévia</Button><Button disabled={!!issue||annual.save.isPending} onClick={apply}>{annual.save.isPending?'Salvando...':'Salvar e aplicar Top-down'}</Button></div>
+      </div>}
+    </DialogContent></Dialog>
+  </Card>;
+}
+function NumberField({label,value,onChange}:{label:string;value:number|null;onChange:(v:number)=>void}){const id=`td-${label}`;return <div className="space-y-1"><Label htmlFor={id} className="text-xs">{label}</Label><Input id={id} type="number" min="0" step="any" value={value==null||Number.isNaN(value)?'':value} onChange={e=>onChange(e.target.value===''?NaN:Number(e.target.value))}/></div>;}

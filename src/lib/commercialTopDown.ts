@@ -1,0 +1,68 @@
+import type { PlanRow } from './commercialPlan';
+import { operationalPaidOperation, type OperationalPaidConversion } from './operationalPaidOperation';
+import { isCampaignConversion, type CampaignContext } from './stripeConversions';
+import { isCrossSellPlan } from './crossSell';
+
+export const ORIGIN_LABELS = ['Novo · Campanha', 'Novo · Sem campanha', 'Recuperações', 'Upsell', 'Cross-sell'] as const;
+export interface AnnualSettings {
+  enabled: boolean;
+  startMrr: number;
+  churnMrr: number;
+  weights: number[];
+  shares: number[];
+  sellerIds: string[];
+  capacity: number | null;
+  rampPct: number;
+  extraHeadcount?: number;
+}
+export function validateAnnual(target: number, s: AnnualSettings): string | null {
+  if (!Number.isFinite(target) || target <= 0) return 'Informe uma meta final positiva.';
+  if (!Number.isFinite(s.startMrr) || s.startMrr <= 0 || target < s.startMrr) return 'A base inicial deve ser positiva e não superar a meta final.';
+  if (!Number.isFinite(s.churnMrr) || s.churnMrr < 0) return 'Informe um Churn MRR mensal válido.';
+  if (s.weights.length !== 12 || s.weights.some(v => !Number.isFinite(v) || v < 0) || !s.weights.some(v => v > 0)) return 'Informe 12 pesos de sazonalidade não negativos, com pelo menos um positivo.';
+  if (s.shares.length !== 5 || s.shares.some(v => !Number.isFinite(v) || v < 0) || Math.abs(s.shares.reduce((a,b)=>a+b,0)-100)>0.001) return 'A distribuição por origem deve somar 100%.';
+  if (s.capacity !== null && (!Number.isFinite(s.capacity) || s.capacity <= 0)) return 'A capacidade por vendedor deve ser positiva ou ficar vazia.';
+  if (!Number.isFinite(s.rampPct) || s.rampPct <= 0 || s.rampPct > 100) return 'A produtividade deve ficar entre 1% e 100%.';
+  if (!Number.isInteger(s.extraHeadcount ?? 0) || (s.extraHeadcount ?? 0) < 0) return 'Contratações previstas devem ser um número inteiro não negativo.';
+  return null;
+}
+const cents = (v: number) => Math.round(v * 100);
+/** Largest remainder allocation conserves every cent, even with zero-weight months. */
+export function allocateMoney(total: number, weights: number[]): number[] {
+  const sum = weights.reduce((a,b)=>a+b,0);
+  if (sum <= 0 || total < 0) throw new Error('Distribuição inválida');
+  const exact = weights.map(w => cents(total)*w/sum);
+  const parts = exact.map(Math.floor);
+  const order = exact.map((v,i)=>({i,r:v-parts[i]})).sort((a,b)=>b.r-a.r || a.i-b.i);
+  for(let i=0,left=cents(total)-parts.reduce((a,b)=>a+b,0);i<left;i++) parts[order[i%order.length].i]++;
+  return parts.map(v=>v/100);
+}
+export function buildAnnualPlan(year: number, target: number, s: AnnualSettings): PlanRow[] {
+  const error = validateAnnual(target,s); if(error) throw new Error(error);
+  const net = allocateMoney(target-s.startMrr,s.weights);
+  let start = cents(s.startMrr)/100;
+  return net.map((gain,i)=>{
+    const end=(cents(start)+cents(gain))/100;
+    const newMrr=(cents(gain)+cents(s.churnMrr))/100;
+    const split=allocateMoney(newMrr,s.shares);
+    const row: PlanRow={yearMonth:`${year}-${String(i+1).padStart(2,'0')}`,growthPct:gain/start*100,newMrrTarget:newMrr,churnMrrTarget:cents(s.churnMrr)/100,netMrrTarget:gain,mrrStart:start,mrrEnd:end,upsellTarget:split[3],ativosStart:null,ativosTarget:null,dealsTarget:null,source:'generated',realized:null};
+    start=end; return row;
+  });
+}
+export function capacityForMonth(target: number, headcount: number, capacity: number | null, rampPct: number) {
+  if(capacity == null || capacity <= 0) return {available:null,coverage:null,required:null,gap:null};
+  const effective=capacity*rampPct/100;
+  if(effective <= 0) return {available:null,coverage:null,required:null,gap:null};
+  const required=Math.ceil(target/effective);
+  return {available:headcount*effective,coverage:target>0?headcount*effective/target*100:null,required,gap:Math.max(0,required-headcount)};
+}
+export interface PlanningConversion extends OperationalPaidConversion {
+  customer_email: string | null; coupon_id: string | null; origem_cliente: string | null;
+  plan_name?: string | null; product_name?: string | null;
+}
+export function planningOrigin(row: PlanningConversion, ctx: CampaignContext): {index:number;value:number} | null {
+  if((row.origem_cliente||'').trim().toLowerCase()==='4blue' || row.customer_email?.trim().toLowerCase()==='lau.marcelly@gmail.com') return null;
+  const op=operationalPaidOperation(row); if(!op) return null;
+  const index=isCrossSellPlan(row.plan_name || row.product_name)?4:op.type==='Upsell'?3:op.type==='Recuperado'?2:isCampaignConversion(row,ctx)?0:1;
+  return {index,value:op.value};
+}

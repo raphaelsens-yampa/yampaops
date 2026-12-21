@@ -2023,6 +2023,28 @@ export type Database = {
         }
         Relationships: []
       }
+      commercial_annual_plans: {
+        Row: {
+          settings: NonNullable<Json>
+          target_mrr: number
+          updated_at: string
+          year: number
+        }
+        ComputedFields: never
+        Insert: {
+          settings?: NonNullable<Json>
+          target_mrr: number
+          updated_at?: string
+          year: number
+        }
+        Update: {
+          settings?: NonNullable<Json>
+          target_mrr?: number
+          updated_at?: string
+          year?: number
+        }
+        Relationships: []
+      }
       commercial_plan_months: {
         Row: {
           created_at: string
