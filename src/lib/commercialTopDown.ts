@@ -17,12 +17,13 @@ export interface AnnualSettings {
   rampPct: number;
   extraHeadcount?: number;
 }
-export function validateAnnual(target: number, s: AnnualSettings): string | null {
+export function validateAnnual(target: number, s: Partial<AnnualSettings> | null | undefined): string | null {
+  if (!s || typeof s !== 'object') return 'Complete as premissas do plano anual.';
   if (!Number.isFinite(target) || target <= 0) return 'Informe uma meta final positiva.';
   if (!Number.isFinite(s.startMrr) || s.startMrr <= 0 || target < s.startMrr) return 'A base inicial deve ser positiva e não superar a meta final.';
   if (!Number.isFinite(s.churnMrr) || s.churnMrr < 0) return 'Informe um Churn MRR mensal válido.';
-  if (s.weights.length !== 12 || s.weights.some(v => !Number.isFinite(v) || v < 0) || !s.weights.some(v => v > 0)) return 'Informe 12 pesos de sazonalidade não negativos, com pelo menos um positivo.';
-  if (s.shares.length !== 6 || s.shares.some(v => !Number.isFinite(v) || v < 0) || Math.abs(s.shares.reduce((a,b)=>a+b,0)-100)>0.001) return 'A distribuição por origem deve somar 100%.';
+  if (!Array.isArray(s.weights) || s.weights.length !== 12 || s.weights.some(v => !Number.isFinite(v) || v < 0) || !s.weights.some(v => v > 0)) return 'Informe 12 pesos de sazonalidade não negativos, com pelo menos um positivo.';
+  if (!Array.isArray(s.shares) || s.shares.length !== 6 || s.shares.some(v => !Number.isFinite(v) || v < 0) || Math.abs(s.shares.reduce((a,b)=>a+b,0)-100)>0.001) return 'A distribuição por origem deve somar 100%.';
   if (s.capacity !== null && (!Number.isFinite(s.capacity) || s.capacity <= 0)) return 'A capacidade por vendedor deve ser positiva ou ficar vazia.';
   if (!Number.isFinite(s.rampPct) || s.rampPct <= 0 || s.rampPct > 100) return 'A produtividade deve ficar entre 1% e 100%.';
   if (!Number.isInteger(s.extraHeadcount ?? 0) || (s.extraHeadcount ?? 0) < 0) return 'Contratações previstas devem ser um número inteiro não negativo.';
@@ -31,7 +32,10 @@ export function validateAnnual(target: number, s: AnnualSettings): string | null
 }
 export const roundMrr = (v: number) => Math.round(v);
 export function normalizeAnnual(s: Partial<AnnualSettings>): Partial<AnnualSettings> {
-  return {...s, ...(s.shares ? {shares:s.shares.length===5?[...s.shares,0]:s.shares}:{}), ...(s.startMrr!=null?{startMrr:roundMrr(s.startMrr)}:{}), ...(s.churnMrr!=null?{churnMrr:roundMrr(s.churnMrr)}:{}), ...(s.capacity!=null?{capacity:roundMrr(s.capacity)}:{})};
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return {};
+  const normalized = {...s, ...(Array.isArray(s.shares) ? {shares:s.shares.length===5?[...s.shares,0]:s.shares}:{}), ...(s.startMrr!=null?{startMrr:roundMrr(s.startMrr)}:{}), ...(s.churnMrr!=null?{churnMrr:roundMrr(s.churnMrr)}:{}), ...(s.capacity!=null?{capacity:roundMrr(s.capacity)}:{})};
+  for (const key of ['weights','shares','sellerIds'] as const) if (!Array.isArray(normalized[key])) delete normalized[key];
+  return normalized;
 }
 export function fourBlueQuantity(mrr: number, ticket: number | null | undefined): number | null {
   return ticket != null && ticket > 0 ? Math.round(mrr/ticket) : null;

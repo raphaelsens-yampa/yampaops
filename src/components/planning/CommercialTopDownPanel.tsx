@@ -10,7 +10,7 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { allocateMoney, buildAnnualPlan, capacityForMonth, ORIGIN_LABELS, fourBlueQuantity, roundMrr, validateAnnual, type AnnualSettings } from '@/lib/commercialTopDown';
+import { allocateMoney, buildAnnualPlan, capacityForMonth, ORIGIN_LABELS, fourBlueQuantity, roundMrr, normalizeAnnual, validateAnnual, type AnnualSettings } from '@/lib/commercialTopDown';
 import { addMonths, type PlanRow } from '@/lib/commercialPlan';
 import type { SellerLite } from '@/hooks/useCommercialPlan';
 import type { useCommercialAnnualPlan } from '@/hooks/useCommercialAnnualPlan';
@@ -22,13 +22,15 @@ interface Props {annual:ReturnType<typeof useCommercialAnnualPlan>;rows:PlanRow[
 export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdit}:Props){
   const [open,setOpen]=useState(false);
   const [target,setTarget]=useState(462000);
-  const [form,setForm]=useState<AnnualSettings|null>(null);
+  const [rawForm,setForm]=useState<AnnualSettings|null>(null);
+  const form = rawForm ? {...rawForm, weights:Array.isArray(rawForm.weights)?rawForm.weights:Array(12).fill(0),shares:Array.isArray(rawForm.shares)?rawForm.shares:Array(6).fill(0),sellerIds:Array.isArray(rawForm.sellerIds)?rawForm.sellerIds:[]} : null;
   const data=annual.query.data;
-  const saved=data?.settings as AnnualSettings|undefined;
-  const active=!!saved?.enabled && saved.scope === "general";
+  const saved=data?.settings ? normalizeAnnual(data.settings) as AnnualSettings : undefined;
+  const active=!!saved?.enabled && saved.scope === "general" && !validateAnnual(data?.target, saved);
   const annualRows=active?rows.filter(r=>r.yearMonth.startsWith('2027-')):[];
   const [preview,setPreview]=useState(false);
-  const selectedIds=((open?form?.sellerIds:saved?.sellerIds)||[]).filter(id=>sellers.some(s=>s.id===id));
+  const selected = open?form?.sellerIds:saved?.sellerIds;
+  const selectedIds=(Array.isArray(selected)?selected:[]).filter(id=>sellers.some(s=>s.id===id));
   const closedMonth=new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}).slice(0,7);
   const historicalMonths=[-3,-2,-1].map(n=>addMonths(closedMonth,n));
   const historicalPerSeller=selectedIds.length&&annual.history.data?historicalMonths.reduce((sum,m)=>sum+selectedIds.reduce((a,id)=>a+(annual.history.data?.bySeller[m]?.[id]||0),0),0)/historicalMonths.length/selectedIds.length:null;
@@ -39,7 +41,7 @@ export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdi
     setPreview(false);setOpen(true);
   }
   function patch(p:Partial<AnnualSettings>){setForm(f=>f?{...f,...p}:f);setPreview(false);}
-  const issue=form?validateAnnual(target,form):null;
+  const issue=rawForm?validateAnnual(target,rawForm):null;
   const previewRows=form&&!issue?buildAnnualPlan(2027,target,form):[];
   async function apply(){if(!form||issue||!canEdit)return;try{await annual.save.mutateAsync({target,settings:{...form,enabled:true}});toast.success('Plano Top-down de 2027 salvo e aplicado.');setOpen(false);}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível salvar o plano.');}}
   async function disable(){if(!saved||!data)return;try{await annual.save.mutateAsync({target:data.target,settings:{...saved,enabled:false}});toast.success('Visualização voltou ao plano mensal cadastrado.');}catch{toast.error('Não foi possível alterar o modo do plano.');}}

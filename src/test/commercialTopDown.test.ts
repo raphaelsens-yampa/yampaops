@@ -69,3 +69,18 @@ describe('Geral, arredondamento e headcount',()=>{
   expect(activePlanningSellers(profiles,new Set(['a','b','c','d'])).map(p=>p.user_id)).toEqual(['a']);
  });
 });
+
+describe('premissas incompletas não derrubam a tela',()=>{
+ it('valida arrays ausentes, nulos e com tipo incorreto sem lançar erro',()=>{
+  expect(validateAnnual(462000,null)).toBeTruthy();
+  expect(validateAnnual(462000,{...settings,weights:undefined})).toContain('12 pesos');
+  expect(validateAnnual(462000,{...settings,shares:undefined})).toContain('100%');
+  expect(validateAnnual(462000,{...settings,weights:null})).toContain('12 pesos');
+  expect(validateAnnual(462000,{...settings,shares:'inválido'} as any)).toContain('100%');
+ });
+ it('remove arrays inválidos antes de combinar com os padrões do formulário',()=>{
+  expect(normalizeAnnual({weights:undefined,shares:null,sellerIds:'inválido'} as any)).toEqual({});
+  expect(normalizeAnnual(null)).toEqual({});
+  expect(()=>buildAnnualPlan(2027,462000,{...settings,weights:undefined})).toThrow('12 pesos');
+ });
+});
