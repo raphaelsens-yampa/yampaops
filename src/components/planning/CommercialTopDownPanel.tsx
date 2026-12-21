@@ -46,7 +46,6 @@ export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdi
   const issue=rawForm?validateAnnual(target,rawForm):null;
   const previewRows=form&&!issue?buildAnnualPlan(2027,target,form):[];
   async function apply(){if(!form||issue||!canEdit)return;try{await annual.save.mutateAsync({target,settings:{...form,enabled:true}});toast.success('Plano Top-down de 2027 salvo e aplicado.');setOpen(false);}catch(e){toast.error(e instanceof Error?e.message:'Não foi possível salvar o plano.');}}
-  async function disable(){if(!saved||!data)return;try{await annual.save.mutateAsync({target:data.target,settings:{...saved,enabled:false}});toast.success('Visualização voltou ao plano mensal cadastrado.');}catch{toast.error('Não foi possível alterar o modo do plano.');}}
   const newTotal=annualRows.reduce((a,r)=>a+(r.newMrrTarget||0),0);
   return <Card className="border-primary/30">
     <CardContent className="pt-6 space-y-5">
@@ -74,7 +73,6 @@ export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdi
             <p className="text-xs text-muted-foreground">Simulação de capacidade em New MRR, não volume de leads. Cada contratação conta a partir de seu mês de entrada e acumula nos meses seguintes; o crescimento líquido é distribuído por sazonalidade × equipe disponível, mantendo a meta anual e o churn mensal. Produtividade ajusta rampa/ociosidade.</p>
           </TabsContent>
         </Tabs>
-        {canEdit&&<Button variant="outline" onClick={disable} disabled={annual.save.isPending}>Voltar ao plano mensal</Button>}
       </>:<p className="text-sm text-muted-foreground">Use Top-down para transformar a meta final em uma curva mensal, distribuir o New MRR e dimensionar a equipe.</p>}
     </CardContent>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-w-4xl"><DialogHeader><DialogTitle>Planejamento Top-down · 2027</DialogTitle><DialogDescription>Defina as premissas do MRR Geral, contando todos os canais (4blue, Campanhas etc.). A meta anual permanece separada das metas oficiais.</DialogDescription></DialogHeader>
