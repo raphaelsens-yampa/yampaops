@@ -34,6 +34,43 @@ export interface AnnualSettings {
   /** Referências informadas para a régua Freetrial → venda comercial. */
   commercialArpa?: number;
   freetrialSalesPct?: number;
+  /** Campanha no mês (janeiro a dezembro). Ausente = todos os meses com campanha. */
+  campaignByMonth?: boolean[];
+  /** MRR esperado com campanhas em cada mês; null = usa o percentual do split. */
+  campaignMrrByMonth?: Array<number | null>;
+  /** Mix de planos (%) por mês: 12 linhas × 5 famílias, cada linha somando 100. */
+  planMixByMonth?: number[][];
+  /** Ticket por família de plano, usado só para estimar quantidades. */
+  planTickets?: Array<number | null>;
+}
+const MONTH_NAMES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+const brl = (v: number) => `R$ ${Math.round(v).toLocaleString('pt-BR')}`;
+function campaignIssue(target: number, s: Partial<AnnualSettings>): string | null {
+  const on = s.campaignByMonth, mrr = s.campaignMrrByMonth;
+  if (on !== undefined && (!Array.isArray(on) || on.length !== 12 || on.some(v => typeof v !== 'boolean'))) return 'Informe Sim ou Não para a campanha em cada um dos 12 meses.';
+  if (mrr !== undefined && (!Array.isArray(mrr) || mrr.length !== 12 || mrr.some(v => v != null && (!Number.isFinite(v) || v < 0)))) return 'O MRR esperado com campanhas deve ser um valor não negativo ou ficar vazio.';
+  if (on === undefined && mrr === undefined) return null;
+  const net = allocateMoney(target - s.startMrr!, annualDistributionWeights(s));
+  const others = s.shares!.slice(1).reduce((a, b) => a + b, 0);
+  for (let i = 0; i < 12; i++) {
+    const newMrr = (cents(net[i]) + cents(s.churnMrr!)) / 100;
+    const active = on?.[i] ?? true, value = mrr?.[i] ?? null;
+    if (active && value == null) continue;
+    const campaign = active ? value! : 0;
+    if (campaign > newMrr) return `O MRR de campanha de ${MONTH_NAMES[i]} (${brl(campaign)}) supera o New MRR do mês (${brl(newMrr)}).`;
+    if (newMrr - campaign > 0 && others <= 0) return `Em ${MONTH_NAMES[i]} a meta precisa ser redistribuída: informe participação em outra origem além de Novo · Campanha.`;
+  }
+  return null;
+}
+function planMixIssue(s: Partial<AnnualSettings>): string | null {
+  const mix = s.planMixByMonth, tickets = s.planTickets;
+  if (mix !== undefined) {
+    if (!Array.isArray(mix) || mix.length !== 12) return 'Informe o mix de planos dos 12 meses.';
+    const bad = mix.findIndex(row => !Array.isArray(row) || row.length !== 5 || row.some(v => !Number.isFinite(v) || v < 0) || Math.abs(row.reduce((a, b) => a + b, 0) - 100) > 0.001);
+    if (bad >= 0) return `O mix de planos de ${MONTH_NAMES[bad]} deve somar 100%, sem valores negativos.`;
+  }
+  if (tickets !== undefined && (!Array.isArray(tickets) || tickets.length !== 5 || tickets.some(v => v != null && (!Number.isFinite(v) || v <= 0)))) return 'Informe tickets por plano positivos ou deixe vazio.';
+  return null;
 }
 export function validateAnnual(target: number, s: Partial<AnnualSettings> | null | undefined): string | null {
   if (!s || typeof s !== 'object') return 'Complete as premissas do plano anual.';
@@ -56,6 +93,8 @@ export function validateAnnual(target: number, s: Partial<AnnualSettings> | null
   if (s.quotaWindowMonths != null && (!Number.isInteger(s.quotaWindowMonths) || s.quotaWindowMonths < 1 || s.quotaWindowMonths > 24)) return 'A janela de histórico das quotas deve ficar entre 1 e 24 meses.';
   if (s.commercialArpa != null && (!Number.isFinite(s.commercialArpa) || s.commercialArpa <= 0)) return 'Informe um ARPA comercial positivo.';
   if (s.freetrialSalesPct != null && (!Number.isFinite(s.freetrialSalesPct) || s.freetrialSalesPct <= 0 || s.freetrialSalesPct > 100)) return 'A conversão Vendas / Freetrials deve ficar acima de 0% e até 100%.';
+  const extra = campaignIssue(target, s) ?? planMixIssue(s);
+  if (extra) return extra;
   const ramp = s.expansion?.rampMonths;
   if (ramp != null && (!Number.isInteger(ramp) || ramp < 1 || ramp > 36)) return 'A rampa do Potencial da Base deve ficar entre 1 e 36 meses.';
   return null;
@@ -64,7 +103,7 @@ export const roundMrr = (v: number) => Math.round(v);
 export function normalizeAnnual(s: Partial<AnnualSettings>): Partial<AnnualSettings> {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return {};
   const normalized = {...s, ...(Array.isArray(s.shares) ? {shares:s.shares.length===5?[...s.shares,0]:s.shares}:{}), ...(s.startMrr!=null?{startMrr:roundMrr(s.startMrr)}:{}), ...(s.churnMrr!=null?{churnMrr:roundMrr(s.churnMrr)}:{}), ...(s.capacity!=null?{capacity:roundMrr(s.capacity)}:{})};
-  for (const key of ['weights','shares','sellerIds'] as const) if (!Array.isArray(normalized[key])) delete normalized[key];
+  for (const key of ['weights','shares','sellerIds','campaignByMonth','campaignMrrByMonth','planMixByMonth','planTickets'] as const) if (!Array.isArray(normalized[key])) delete normalized[key];
   return normalized;
 }
 export function fourBlueQuantity(mrr: number, ticket: number | null | undefined): number | null {
@@ -84,6 +123,24 @@ export function allocateMoney(total: number, weights: number[]): number[] {
   for(let i=0,left=cents(total)-parts.reduce((a,b)=>a+b,0);i<left;i++) parts[order[i%order.length].i]++;
   return parts.map(v=>v/100);
 }
+/**
+ * Split do New MRR de um mês. Sem valor de campanha informado, segue o percentual do split.
+ * Com valor informado (ou mês sem campanha = zero), o restante vai às outras origens na proporção do split.
+ */
+export function monthlyOriginSplit(newMrr: number, shares: number[], campaignOn = true, campaignMrr: number | null = null): number[] {
+  if (campaignOn && campaignMrr == null) return allocateMoney(newMrr, shares);
+  const campaign = campaignOn ? campaignMrr! : 0;
+  if (campaign < 0 || cents(campaign) > cents(newMrr)) throw new Error('O MRR de campanha não pode superar o New MRR do mês.');
+  const rest = (cents(newMrr) - cents(campaign)) / 100;
+  if (rest === 0) return shares.map((_, i) => (i === 0 ? cents(campaign) / 100 : 0));
+  const split = allocateMoney(rest, shares.map((v, i) => (i === 0 ? 0 : v)));
+  split[0] = cents(campaign) / 100;
+  return split;
+}
+/** Split do mês (0 = janeiro) com a campanha cadastrada nas premissas. */
+export function originSplitForMonth(s: Partial<AnnualSettings>, monthIndex: number, newMrr: number): number[] {
+  return monthlyOriginSplit(newMrr, s.shares ?? [], s.campaignByMonth?.[monthIndex] ?? true, s.campaignMrrByMonth?.[monthIndex] ?? null);
+}
 export function buildAnnualPlan(year: number, target: number, s: AnnualSettings): PlanRow[] {
   const error = validateAnnual(target,s); if(error) throw new Error(error);
   const net = allocateMoney(target-s.startMrr,annualDistributionWeights(s));
@@ -91,7 +148,7 @@ export function buildAnnualPlan(year: number, target: number, s: AnnualSettings)
   return net.map((gain,i)=>{
     const end=(cents(start)+cents(gain))/100;
     const newMrr=(cents(gain)+cents(s.churnMrr))/100;
-    const split=allocateMoney(newMrr,s.shares);
+    const split=originSplitForMonth(s,i,newMrr);
     const row: PlanRow={yearMonth:`${year}-${String(i+1).padStart(2,'0')}`,growthPct:gain/start*100,newMrrTarget:newMrr,churnMrrTarget:cents(s.churnMrr)/100,netMrrTarget:gain,mrrStart:start,mrrEnd:end,upsellTarget:split[3],ativosStart:null,ativosTarget:null,dealsTarget:null,source:'generated',realized:null};
     start=end; return row;
   });

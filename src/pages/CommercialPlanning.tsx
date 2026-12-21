@@ -103,6 +103,8 @@ export default function CommercialPlanningPage() {
       avgChurn: plan.avgChurn,
       historyShares: historyData?.sum ? historyData.shares : null,
       historyFourBlueTicket: historyData?.fourBlueTicket,
+      historyPlanMix: historyData?.plans.mix,
+      historyPlanTickets: historyData?.plans.tickets,
       sellerIds: plan.sellers.map((s) => s.id),
     }),
     [annual.query.data?.target, savedSettings, decemberSeed, plan.avgChurn, historyData, plan.sellers],
@@ -215,6 +217,8 @@ export default function CommercialPlanningPage() {
                 funnels={funnel.funnels}
                 funnelId={funnelId}
                 historyShares={historyData?.sum ? historyData.shares : null}
+                historyPlanMix={historyData?.plans.mix ?? null}
+                historyPlanTickets={historyData?.plans.tickets ?? null}
                 onTarget={(v) => setEdits((d) => ({ ...(d ?? baseDraft), target: v }))}
                 onPatch={patchDraft}
                 onScenario={setScenario}
@@ -249,6 +253,8 @@ export default function CommercialPlanningPage() {
               commercialArpa={draft.settings.commercialArpa ?? 200}
               freetrialSalesPct={draft.settings.freetrialSalesPct ?? 12}
               assumptionsDirty={!!edits}
+              settings={draft.settings}
+              planMixSuggested={!edits && !Array.isArray(savedSettings?.planMixByMonth) && !!draft.settings.planMixByMonth}
               windowMonths={draft.settings.quotaWindowMonths}
               onWindowMonthsChange={(v) => patchDraft({ quotaWindowMonths: v })}
             />

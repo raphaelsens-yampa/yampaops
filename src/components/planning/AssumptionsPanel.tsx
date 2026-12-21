@@ -9,6 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { monthlyHires, roundMrr, type AnnualSettings } from "@/lib/commercialTopDown";
 import { HiringCalendar } from './HiringCalendar';
+import { CampaignCalendar, CampaignMrrBulk } from './CampaignCalendar';
+import { PlanMixEditor } from './PlanMixEditor';
+import { PLAN_FAMILY_NAMES } from '@/lib/planFamilies';
 import {
   ASSUMPTION_DEFAULTS, assumptionEffect, buildAssumptionCatalog, resolveExpansion,
   type AnnualDraft, type AssumptionContext, type AssumptionItem,
@@ -33,6 +36,8 @@ interface Props {
   funnels: Array<{ ac_group_id: string; title: string }>;
   funnelId: string;
   historyShares: number[] | null;
+  historyPlanMix: number[] | null;
+  historyPlanTickets: Array<number | null> | null;
   onTarget: (v: number) => void;
   onPatch: (p: Partial<AnnualSettings>) => void;
   onScenario: (pct: number) => void;
@@ -101,6 +106,23 @@ export function AssumptionsPanel(props: Props) {
       case "capacity": return num(item.label, s.capacity, (v) => onPatch({ capacity: Number.isNaN(v) ? null : v }), { money: true });
       case "rampPct": return num(item.label, s.rampPct, (v) => onPatch({ rampPct: v }));
       case "hiresByMonth": return <HiringCalendar value={monthlyHires(s)} onChange={v => onPatch({ hiresByMonth: v })} />;
+      case "campaignByMonth": return <CampaignCalendar on={s.campaignByMonth} mrr={s.campaignMrrByMonth} onChange={onPatch} />;
+      case "campaignMrrByMonth": return <CampaignMrrBulk on={s.campaignByMonth} mrr={s.campaignMrrByMonth} onChange={onPatch} />;
+      case "planMixByMonth": return <PlanMixEditor value={s.planMixByMonth} history={props.historyPlanMix} onChange={(v) => onPatch({ planMixByMonth: v })} />;
+      case "planTickets":
+        return (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {PLAN_FAMILY_NAMES.map((name, i) => (
+                <label key={name} className="text-[11px] text-muted-foreground">
+                  {name}
+                  {num(`Ticket ${name}`, s.planTickets?.[i] ?? null, (v) => onPatch({ planTickets: PLAN_FAMILY_NAMES.map((_, j) => (j === i ? (Number.isNaN(v) ? null : v) : s.planTickets?.[j] ?? null)) }), { money: true, width: "w-24" })}
+                </label>
+              ))}
+            </div>
+            <Button size="sm" variant="outline" disabled={!props.historyPlanTickets} onClick={() => onPatch({ planTickets: [...props.historyPlanTickets!] })}>Usar tickets do histórico de 2026</Button>
+          </div>
+        );
       case "scenario":
         return (
           <div className="flex flex-wrap gap-1.5">
@@ -177,12 +199,14 @@ export function AssumptionsPanel(props: Props) {
           {effect.issue ? (
             <p role="alert" className="text-sm text-destructive">{effect.issue}</p>
           ) : (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" role="status" aria-label="Efeito das premissas">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3" role="status" aria-label="Efeito das premissas">
               {[
                 ["MRR final em 31/12/2027", money(effect.mrrEnd)],
                 ["New MRR necessário no ano", money(effect.newMrrYear)],
                 ["New MRR médio por mês", money(effect.newMrrMonthlyAvg)],
                 ["Vendedores necessários (pico)", effect.requiredSellers == null ? "—" : String(effect.requiredSellers)],
+                ["MRR de campanhas no ano", money(effect.campaignMrrYear)],
+                ["Meses sem campanha", String(effect.monthsWithoutCampaign)],
               ].map(([title, value]) => (
                 <div key={title} className="rounded-lg border p-3">
                   <p className="text-xs text-muted-foreground">{title}</p>

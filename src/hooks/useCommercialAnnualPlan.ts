@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { fetchAllPaged } from '@/lib/supabasePaged';
 import { planningOrigin, normalizeAnnual, roundMrr, validateAnnual, type AnnualSettings, type PlanningConversion } from '@/lib/commercialTopDown';
+import { suggestedPlanMix, type PlanHistoryOperation } from '@/lib/planGoalDistribution';
 import type { CampaignContext } from '@/lib/stripeConversions';
 
 export function useCommercialAnnualPlan(year=2027) {
@@ -21,10 +22,12 @@ export function useCommercialAnnualPlan(year=2027) {
     const ctx:CampaignContext={couponIds:new Set(coupons.data.map(r=>r.coupon_id)),manualByEmail:new Map(links.data.map(r=>[r.email_norm.trim().toLowerCase(),r.is_campaign]))};
     const totals=[0,0,0,0,0,0];
     let fourBlueCount=0;
+    const operations:PlanHistoryOperation[]=[];
     const bySeller:Record<string,Record<string,number>>={};
     for(const row of sales.data){
       const part=planningOrigin(row,ctx); if(!part) continue;
       totals[part.index]+=part.value;
+      operations.push({index:part.index,value:part.value,plan:row.plan_name||row.product_name});
       if(part.index===5) fourBlueCount++;
       const month=new Date(row.converted_at).toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}).slice(0,7);
       if(row.assigned_seller_id){bySeller[month]??={};bySeller[month][row.assigned_seller_id]=(bySeller[month][row.assigned_seller_id]||0)+part.value;}
@@ -32,7 +35,7 @@ export function useCommercialAnnualPlan(year=2027) {
     const sum=totals.reduce((a,b)=>a+b,0);
     const shares=totals.map(v=>sum>0?Math.round(v/sum*10000)/100:0);
     if(sum>0) shares[shares.indexOf(Math.max(...shares))]=Math.round((shares[shares.indexOf(Math.max(...shares))]+100-shares.reduce((a,b)=>a+b,0))*100)/100;
-    return {totals,shares,bySeller,sum,fourBlueCount,fourBlueTicket:fourBlueCount?Math.round(totals[5]/fourBlueCount):null};
+    return {totals,shares,bySeller,sum,fourBlueCount,fourBlueTicket:fourBlueCount?Math.round(totals[5]/fourBlueCount):null,plans:suggestedPlanMix(operations)};
   }});
   const save=useMutation({mutationFn:async({target,settings}:{target:number;settings:AnnualSettings})=>{
     target=roundMrr(target);settings={...settings,...normalizeAnnual(settings),scope:"general"};

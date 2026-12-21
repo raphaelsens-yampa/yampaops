@@ -8,6 +8,9 @@ const FAMILIES: { name: PlanFamily; aliases: string[]; color: string }[] = [
   { name: "Time Financeiro", aliases: ["time financeiro", "+sucesso", "teamfin"], color: "hsl(var(--plan-teamfin))" },
 ];
 
+/** As cinco famílias, na ordem usada em mixes e tabelas. */
+export const PLAN_FAMILY_NAMES: PlanFamily[] = FAMILIES.map((family) => family.name);
+
 /** Only explicit aliases and their billing suffixes may enter a family. */
 export function planFamily(name: string): PlanFamily | null {
   const normalized = name.trim().toLowerCase();

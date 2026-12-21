@@ -44,5 +44,6 @@
 - Plan charts use `planFamilies.ts` for explicit aliases, billing suffixes and semantic colors; unmapped names remain separately identified, so aliases share distributions without guessing unknown plans.
 - Commercial cohort ARPA uses observed revenue divided by observed customer-months in the shared cohort helper, so different customer lifetimes are weighted consistently with LT/LTV.
 
-- Annual commercial planning stores shared assumptions separately from official goals; pure top-down, disjoint origin allocation and capacity helpers conserve MRR and are tested, so annual simulations never overwrite monthly or official targets.
-- Commercial planning assumptions are listed by one pure catalog (`commercialAssumptions.ts`) and edited through a single page-level draft saved in the annual plan settings; panels receive them as props, and Metas only shows a read-only plan × official goal comparison, so every assumption has one home and official goals are never written by the plan.
+- Annual commercial planning keeps assumptions apart from official goals; pure tested top-down, origin allocation and capacity helpers conserve MRR, so simulations never overwrite monthly or official targets.
+- Commercial planning assumptions come from one pure catalog (`commercialAssumptions.ts`) and one page-level draft saved in the annual plan settings; Metas only shows a read-only plan × official goal comparison, so official goals are never written by the plan.
+- Planning monthly origin splits use `originSplitForMonth`; plan/seller goals derive from it (`planGoalDistribution.ts`), conserving month New MRR.

@@ -62,7 +62,7 @@ describe('Premissas do Planejamento Comercial', () => {
 
   it('mostra o efeito do ajuste antes de salvar', () => {
     const effect = assumptionEffect({ target: 462000, settings });
-    expect(effect).toEqual({ issue: null, mrrEnd: 462000, newMrrYear: 358000, newMrrMonthlyAvg: 29833, requiredSellers: 3 });
+    expect(effect).toEqual({ issue: null, mrrEnd: 462000, newMrrYear: 358000, newMrrMonthlyAvg: 29833, requiredSellers: 3, campaignMrrYear: 107400, monthsWithoutCampaign: 0 });
     expect(assumptionEffect({ target: 462000, settings: { ...settings, capacity: null } }).requiredSellers).toBeNull();
     expect(assumptionEffect({ target: 300000, settings }).issue).not.toBeNull();
   });

@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { allocateMoney,buildAnnualPlan,capacityForMonth,headcountForMonth,monthlyHires,planningOrigin,roundMrr,normalizeAnnual,fourBlueQuantity,activePlanningSellers,validateAnnual,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
+import { monthlyOriginSplit,originSplitForMonth,allocateMoney,buildAnnualPlan,capacityForMonth,headcountForMonth,monthlyHires,planningOrigin,roundMrr,normalizeAnnual,fourBlueQuantity,activePlanningSellers,validateAnnual,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
 const settings:AnnualSettings={enabled:true,startMrr:320000,churnMrr:18000,weights:Array(12).fill(1),shares:[30,30,20,10,10,0],sellerIds:['a','b'],capacity:10000,rampPct:100,extraHeadcount:0};
 const ctx={couponIds:new Set(['promo']),manualByEmail:new Map<string,boolean>()};
 const sale:PlanningConversion={customer_email:'cliente@teste.com',origem_cliente:'yampa',coupon_id:null,payment_status:'paid',conversion_type:'new',mrr:300,mrr_net:279};
@@ -134,4 +134,48 @@ describe('premissas incompletas não derrubam a tela',()=>{
   expect(normalizeAnnual(null)).toEqual({});
   expect(()=>buildAnnualPlan(2027,462000,{...settings,weights:undefined})).toThrow('12 pesos');
  });
+});
+describe('campanha no mês',()=>{
+  const base:AnnualSettings={enabled:true,startMrr:320000,churnMrr:18000,weights:Array(12).fill(1),shares:[30,30,20,10,10,0],sellerIds:['a'],capacity:null,rampPct:100};
+  const total=(l:number[])=>Math.round(l.reduce((a,b)=>a+b,0)*100)/100;
+  it('mês sem campanha zera campanha e redistribui a meta inteira pelas outras origens',()=>{
+    const split=monthlyOriginSplit(10000,[30,30,20,10,10,0],false,null);
+    expect(split[0]).toBe(0);expect(total(split)).toBe(10000);
+    expect(split[1]).toBeCloseTo(10000*30/70,1);expect(split[2]).toBeCloseTo(10000*20/70,1);expect(split[5]).toBe(0);
+  });
+  it('mês com MRR de campanha informado usa o valor e divide o restante',()=>{
+    const split=monthlyOriginSplit(10000,[30,30,20,10,10,0],true,4000);
+    expect(split[0]).toBe(4000);expect(total(split)).toBe(10000);expect(split[1]).toBeCloseTo(6000*30/70,1);
+    expect(monthlyOriginSplit(10000,[30,30,20,10,10,0],true,10000)).toEqual([10000,0,0,0,0,0]);
+  });
+  it('sem valor informado mantém o percentual do split; plano antigo fica igual',()=>{
+    expect(monthlyOriginSplit(10000,[30,30,20,10,10,0])).toEqual([3000,3000,2000,1000,1000,0]);
+    const old=buildAnnualPlan(2027,462000,base);
+    const explicit=buildAnnualPlan(2027,462000,{...base,campaignByMonth:Array(12).fill(true),campaignMrrByMonth:Array(12).fill(null)});
+    expect(explicit).toEqual(old);
+  });
+  it('não muda o New MRR do mês nem a meta anual, só o upsell redistribuído',()=>{
+    const on=Array(12).fill(true);on[1]=false;
+    const old=buildAnnualPlan(2027,462000,base);
+    const rows=buildAnnualPlan(2027,462000,{...base,campaignByMonth:on});
+    expect(rows.map(r=>r.newMrrTarget)).toEqual(old.map(r=>r.newMrrTarget));expect(rows[11].mrrEnd).toBe(462000);
+    expect(rows[1].upsellTarget).toBeGreaterThan(old[1].upsellTarget!);expect(rows[0].upsellTarget).toBe(old[0].upsellTarget);
+    expect(total(originSplitForMonth({...base,campaignByMonth:on},1,rows[1].newMrrTarget!))).toBe(rows[1].newMrrTarget);
+  });
+  it('bloqueia campanha acima do New MRR do mês, listas inválidas e redistribuição sem outra origem',()=>{
+    const mrr=Array(12).fill(null);mrr[2]=999999;
+    expect(validateAnnual(462000,{...base,campaignMrrByMonth:mrr})).toContain('março');
+    expect(()=>monthlyOriginSplit(10000,[30,30,20,10,10,0],true,10001)).toThrow();
+    expect(validateAnnual(462000,{...base,campaignByMonth:[true]})).not.toBeNull();
+    expect(validateAnnual(462000,{...base,campaignMrrByMonth:Array(12).fill(-1)})).not.toBeNull();
+    expect(validateAnnual(462000,{...base,shares:[100,0,0,0,0,0],campaignByMonth:Array(12).fill(false)})).toContain('janeiro');
+    expect(validateAnnual(462000,{...base,campaignByMonth:Array(12).fill(false)})).toBeNull();
+  });
+  it('mix de planos precisa de 12 meses somando 100% e tickets positivos',()=>{
+    const mix=Array.from({length:12},()=>[20,40,10,10,20]);
+    expect(validateAnnual(462000,{...base,planMixByMonth:mix,planTickets:[200,null,300,400,500]})).toBeNull();
+    expect(validateAnnual(462000,{...base,planMixByMonth:mix.map((r,i)=>i===4?[20,40,10,10,10]:r)})).toContain('maio');
+    expect(validateAnnual(462000,{...base,planMixByMonth:mix.slice(1)})).not.toBeNull();
+    expect(validateAnnual(462000,{...base,planTickets:[0,null,null,null,null]})).not.toBeNull();
+  });
 });

@@ -10,6 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { PlanRow } from "@/lib/commercialPlan";
 import type { QuotaRow, SellerLite } from "@/hooks/useCommercialPlan";
 import { commercialEffort } from "@/lib/commercialEfficiency";
+import { PlanGoalDistribution } from "./PlanGoalDistribution";
+import type { AnnualSettings } from "@/lib/commercialTopDown";
 import { annualQuotaView, bulkQuotaEdits, enabledEfficiencySellers, quotaKey } from "@/lib/annualQuotas";
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -31,9 +33,12 @@ interface Props {
   commercialArpa?: number;
   freetrialSalesPct?: number;
   assumptionsDirty?: boolean;
+  /** Premissas em tela (campanha por mês, mix e ticket de planos). */
+  settings?: AnnualSettings;
+  planMixSuggested?: boolean;
 }
 
-export function QuotasPanel({ sellers, enabledSellerIds, historyByMonth, rows, savedQuotas, currentMonth, canEdit, onOpenMonth, onSave, windowMonths: sharedWindow, onWindowMonthsChange, commercialArpa = 200, freetrialSalesPct = 12, assumptionsDirty = false }: Props) {
+export function QuotasPanel({ sellers, enabledSellerIds, historyByMonth, rows, savedQuotas, currentMonth, canEdit, onOpenMonth, onSave, windowMonths: sharedWindow, onWindowMonthsChange, commercialArpa = 200, freetrialSalesPct = 12, assumptionsDirty = false, settings, planMixSuggested = false }: Props) {
   const [year, setYear] = useState(currentMonth.slice(0,4));
   const [effMonth, setEffMonth] = useState(currentMonth);
   const [localWindow, setLocalWindow] = useState(6);
@@ -82,7 +87,9 @@ export function QuotasPanel({ sellers, enabledSellerIds, historyByMonth, rows, s
     finally { setSaving(false); }
   }
   const monthSelect = (value: string, change: (v:string)=>void, label: string) => <Select value={value} onValueChange={change}><SelectTrigger aria-label={label} className="w-28"><SelectValue/></SelectTrigger><SelectContent>{MONTHS.map((m,i) => <SelectItem key={m} value={String(i+1).padStart(2,'0')}>{m}</SelectItem>)}</SelectContent></Select>;
-  return <Card><CardContent className="pt-6 space-y-5">
+  return <div className="space-y-6">
+  {settings && <PlanGoalDistribution annualRows={annualRows} quotaView={view} settings={settings} sellers={sellers} year={year} mixSuggested={planMixSuggested} assumptionsDirty={assumptionsDirty} />}
+  <Card><CardContent className="pt-6 space-y-5">
     <div className="flex flex-wrap justify-between gap-3">
       <div><h3 className="font-heading font-semibold text-base">Quotas por vendedor · Ano inteiro</h3><p className="text-sm text-muted-foreground">Janeiro a dezembro, com ajustes individuais ou em massa. Valores em R$ de New MRR; as metas oficiais não são alteradas.</p></div>
       <div className="flex gap-2 items-end">
@@ -125,5 +132,6 @@ export function QuotasPanel({ sellers, enabledSellerIds, historyByMonth, rows, s
       <p className="text-xs text-muted-foreground">Estimativa sobre a quota, não realizado. Se incluir recuperações, upsell, cross-sell ou 4blue, as vendas são equivalentes de MRR, não meta exclusiva de novos Freetrials. Contratações futuras continuam na capacidade do Top-down.</p>
       <p className="text-xs text-muted-foreground">Volumes arredondados para cima. Dias úteis: segunda a sexta, sem descontar feriados. Freetrials são base necessária, não mensagens. Conversão reunião → fechamento não medida: não estimamos reuniões.</p>
     </section>
-  </CardContent></Card>;
+  </CardContent></Card>
+  </div>;
 }
