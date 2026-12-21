@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { HiringCalendar } from './HiringCalendar';
-import { CampaignCalendar, CampaignMrrBulk } from './CampaignCalendar';
+import { CampaignCalendar } from './CampaignCalendar';
 import { suggestedCampaignMrr, originSplitForMonth, buildAnnualPlan, capacityForMonth, headcountForMonth, monthlyHires, ORIGIN_LABELS, fourBlueQuantity, roundMrr, normalizeAnnual, validateAnnual, type AnnualSettings } from '@/lib/commercialTopDown';
 import { addMonths, type PlanRow } from '@/lib/commercialPlan';
 import type { SellerLite } from '@/hooks/useCommercialPlan';
@@ -86,7 +86,7 @@ export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdi
         </div>
         <p className="text-xs text-muted-foreground">Base Geral sugerida: projeção de dezembro do plano atual ({money(seed)}), ainda não é fechamento oficial de 2026. Churn sugerido: média dos últimos 3 meses fechados. Revise antes de aplicar.</p>
         <div><h3 className="font-semibold mb-2">Sazonalidade do crescimento líquido</h3><p className="text-xs text-muted-foreground mb-2">Pesos relativos combinados com a equipe disponível em cada mês. Com a mesma equipe, peso 2 recebe o dobro; peso 0 cobre só o churn. A meta anual permanece igual.</p><div className="grid grid-cols-4 sm:grid-cols-6 gap-2">{MONTHS.map((m,i)=><NumberField key={m} label={`Peso ${m}`} value={form.weights[i]} onChange={v=>patch({weights:form.weights.map((w,j)=>i===j?v:w)})}/>)}</div></div>
-        <div className="space-y-2"><h3 className="font-semibold">Campanha no mês</h3><CampaignCalendar wide suggested={suggestedCampaignMrr(2027,target,form)} on={form.campaignByMonth} mrr={form.campaignMrrByMonth} onChange={patch}/><CampaignMrrBulk on={form.campaignByMonth} mrr={form.campaignMrrByMonth} onChange={patch}/></div>
+        <div className="space-y-2"><h3 className="font-semibold">Campanha no mês</h3><CampaignCalendar wide suggested={suggestedCampaignMrr(2027,target,form)} on={form.campaignByMonth} mrr={form.campaignMrrByMonth} onChange={patch}/></div>
         <div><h3 className="font-semibold mb-2">Split por origem (% do New MRR)</h3><div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{ORIGIN_LABELS.map((l,i)=><NumberField key={l} label={l} value={form.shares[i]} onChange={v=>patch({shares:form.shares.map((w,j)=>i===j?v:w)})}/>)}</div><p className="text-xs mt-2">Soma: {pct(form.shares.reduce((a,b)=>a+b,0))} · deve totalizar 100%.</p>
           <Button className="mt-2" size="sm" variant="outline" disabled={!annual.history.data?.sum} onClick={()=>patch({shares:annual.history.data!.shares})}>Usar mix histórico de 2026</Button>
           <p className="text-xs text-muted-foreground mt-2">Referência: operações pagas registradas de 2026, incluindo 4blue, sem conta interna; cupons de campanha e decisões manuais. É mix de MRR, não contagem de CNPJ novo. {annual.history.isLoading?'Carregando histórico...':annual.history.isError?'Histórico indisponível; informe as premissas manualmente.':`MRR de operações analisadas: ${money(annual.history.data?.sum)}.`}</p>

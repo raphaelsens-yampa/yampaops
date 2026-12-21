@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { monthlyHires, roundMrr, suggestedCampaignMrr, type AnnualSettings } from "@/lib/commercialTopDown";
 import { HiringCalendar } from './HiringCalendar';
-import { CampaignCalendar, CampaignMrrBulk } from './CampaignCalendar';
+import { CampaignCalendar } from './CampaignCalendar';
 import { PlanMixEditor } from './PlanMixEditor';
 import { PLAN_FAMILY_NAMES } from '@/lib/planFamilies';
 import {
@@ -108,7 +108,6 @@ export function AssumptionsPanel(props: Props) {
       case "rampPct": return num(item.label, s.rampPct, (v) => onPatch({ rampPct: v }));
       case "hiresByMonth": return <HiringCalendar value={monthlyHires(s)} onChange={v => onPatch({ hiresByMonth: v })} />;
       case "campaignByMonth": return <CampaignCalendar on={s.campaignByMonth} mrr={s.campaignMrrByMonth} onChange={onPatch} suggested={campaignSuggested} />;
-      case "campaignMrrByMonth": return <CampaignMrrBulk on={s.campaignByMonth} mrr={s.campaignMrrByMonth} onChange={onPatch} />;
       case "planMixByMonth": return <PlanMixEditor value={s.planMixByMonth} history={props.historyPlanMix} onChange={(v) => onPatch({ planMixByMonth: v })} />;
       case "planTickets":
         return (

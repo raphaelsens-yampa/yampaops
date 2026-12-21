@@ -1,8 +1,5 @@
-import { useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { roundMrr, type AnnualSettings } from '@/lib/commercialTopDown';
 
 const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -35,37 +32,6 @@ export function CampaignCalendar({ on, mrr, onChange, wide = false, suggested }:
         <p className="text-[10px] text-muted-foreground leading-tight">{!active[i] ? 'Meta redistribuída pelas outras origens' : `${values[i] == null ? 'Calculado pelo split' : 'Informado'}${suggested ? ` · New MRR do mês ${brl(suggested[i].newMrr)}` : ''}`}</p>
       </div>)}
     </div>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <p className="text-xs font-medium">Meses sem campanha: {without}</p>
-      <div className="flex gap-2">
-        <Button size="sm" variant="outline" onClick={() => onChange({ campaignByMonth: Array(12).fill(true), campaignMrrByMonth: values })}>Marcar todos como Sim</Button>
-        <Button size="sm" variant="outline" onClick={() => onChange({ campaignByMonth: Array(12).fill(false), campaignMrrByMonth: values })}>Marcar todos como Não</Button>
-      </div>
-    </div>
-  </div>;
-}
-
-/** Aplica o mesmo MRR de campanha a um intervalo de meses que estejam com Sim. */
-export function CampaignMrrBulk({ on, mrr, onChange }: Props) {
-  const [from, setFrom] = useState('0');
-  const [to, setTo] = useState('11');
-  const [value, setValue] = useState('');
-  const active = full(on, true);
-  const values = full<number | null>(mrr, null);
-  const total = values.reduce<number>((a, v, i) => a + (active[i] && v != null && Number.isFinite(v) ? v : 0), 0);
-  const invalid = Number(from) > Number(to) || (value !== '' && !(Number(value) >= 0));
-  const month = (current: string, change: (v: string) => void, label: string) => <Select value={current} onValueChange={change}>
-    <SelectTrigger aria-label={label} className="h-8 w-28"><SelectValue /></SelectTrigger>
-    <SelectContent>{MONTHS.map((m, i) => <SelectItem key={m} value={String(i)}>{m}</SelectItem>)}</SelectContent>
-  </Select>;
-  return <div className="space-y-2">
-    <p className="text-sm tabular-nums">Total informado no ano: R$ {total.toLocaleString('pt-BR')}</p>
-    <div className="flex flex-wrap items-end gap-2">
-      {month(from, setFrom, 'Mês inicial do MRR de campanha')}
-      {month(to, setTo, 'Mês final do MRR de campanha')}
-      <Input aria-label="MRR de campanha para o intervalo" type="number" min="0" step="1" placeholder="R$ por mês" className="h-8 w-32 text-right" value={value} onChange={(e) => setValue(e.target.value)} />
-      <Button size="sm" variant="outline" disabled={invalid} onClick={() => onChange({ campaignByMonth: active, campaignMrrByMonth: values.map((x, i) => (i >= Number(from) && i <= Number(to) && active[i] ? (value === '' ? null : roundMrr(Number(value))) : x)) })}>Aplicar aos meses</Button>
-    </div>
-    <p className="text-xs text-muted-foreground">Só altera meses com campanha. Valor vazio volta ao valor calculado pelo split.</p>
+    <p className="text-xs font-medium">Meses sem campanha: {without}</p>
   </div>;
 }
