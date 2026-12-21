@@ -40,4 +40,15 @@ describe('Quotas anuais',()=>{
   expect(enabledEfficiencySellers(sellers,['a','b','inativo']).map(s=>s.id)).toEqual(['a','b']);
   expect(enabledEfficiencySellers(sellers,[])).toEqual([]);
  });
+ it('quotas rateiam e editam somente os habilitados, sem incluir valores salvos dos demais',()=>{
+  const enabled=enabledEfficiencySellers(sellers,['a']);
+  const saved=[{year_month:'2027-01-01',seller_id:'b',quota_new_mrr:9000,is_manual:true}] as QuotaRow[];
+  const view=annualQuotaView(rows,enabled,saved,{'2026-12':{a:10000,b:50000}},'2027-01',3,{});
+  expect(view[0].cells.map(c=>c.sellerId)).toEqual(['a']);
+  expect(view[0].total).toBe(20000);
+  const edits=bulkQuotaEdits({},months,enabled.map(s=>s.id),'2027-01','2027-12','10000');
+  expect(Object.keys(edits)).toHaveLength(12);
+  expect(edits[quotaKey('2027-01','b')]).toBeUndefined();
+  expect(annualQuotaView(rows,[],saved,{},'2027-01',3,{})[0].cells).toEqual([]);
+ });
 });

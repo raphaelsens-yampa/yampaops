@@ -17,6 +17,7 @@ import { buildPlanMonths, growthPctForMonth, planWindow } from "@/lib/commercial
 import { averageFunnelKpis } from "@/lib/commercialPlan";
 import { PlanMrrBridge } from "@/components/planning/PlanMrrBridge";
 import { QuotasPanel } from "@/components/planning/QuotasPanel";
+import { enabledEfficiencySellers } from "@/lib/annualQuotas";
 import { BaseExpansionPanel } from "@/components/planning/BaseExpansionPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCommercialAnnualPlan } from "@/hooks/useCommercialAnnualPlan";
@@ -236,7 +237,7 @@ export default function CommercialPlanningPage() {
             />
 
             <QuotasPanel
-              sellers={plan.sellers}
+              sellers={enabledEfficiencySellers(plan.sellers, draft.settings.sellerIds)}
               historyByMonth={sellerHistory.byMonth}
               rows={rows}
               savedQuotas={plan.quotaRows}
