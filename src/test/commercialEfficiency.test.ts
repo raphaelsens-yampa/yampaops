@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commercialEffort, workingDaysInMonth } from '@/lib/commercialEfficiency';
+import { commercialEffort, sellerEffort, workingDaysInMonth } from '@/lib/commercialEfficiency';
 import { validateAnnual, type AnnualSettings } from '@/lib/commercialTopDown';
 
 describe('Régua comercial Freetrial → WhatsApp → venda', () => {
@@ -30,5 +30,12 @@ describe('Régua comercial Freetrial → WhatsApp → venda', () => {
     expect(validateAnnual(462000, {...s, commercialArpa: 0})).not.toBeNull();
     expect(validateAnnual(462000, {...s, freetrialSalesPct: 101})).not.toBeNull();
     expect(validateAnnual(462000, {...s, commercialArpa: 200, freetrialSalesPct: 12})).toBeNull();
+  });
+  it('contratação reduz o esforço por vendedor: R$30 mil com 2 pessoas = 75 vendas; com 3 = 50', () => {
+    expect(sellerEffort(30000, 2, 200, 12, '2027-01')).toMatchObject({ perSeller: 15000, sales: 75, freetrials: 625, freetrialsPerDay: 30 });
+    expect(sellerEffort(30000, 3, 200, 12, '2027-01')).toMatchObject({ perSeller: 10000, sales: 50, freetrials: 417, freetrialsPerDay: 20 });
+  });
+  it('sem equipe disponível não há régua por vendedor', () => {
+    expect(sellerEffort(30000, 0, 200, 12, '2027-01')).toBeNull();
   });
 });

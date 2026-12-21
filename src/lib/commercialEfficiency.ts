@@ -21,3 +21,10 @@ export function commercialEffort(quota: number, arpa: number, conversionPct: num
   return { sales, freetrials, salesPerWeek: Math.ceil(sales * 5 / days),
     freetrialsPerDay: Math.ceil(freetrials / days), days };
 }
+/** Régua por vendedor: divide a meta do mês pela equipe disponível (ativos + contratações já iniciadas). */
+export function sellerEffort(target: number, headcount: number, arpa: number, conversionPct: number, ym: string) {
+  if (!Number.isFinite(target) || target < 0 || !Number.isInteger(headcount) || headcount <= 0) return null;
+  const perSeller = target / headcount;
+  const effort = commercialEffort(perSeller, arpa, conversionPct, ym);
+  return effort ? { perSeller, ...effort } : null;
+}

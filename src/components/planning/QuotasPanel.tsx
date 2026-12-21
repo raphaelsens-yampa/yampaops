@@ -3,16 +3,14 @@ import { toast } from "sonner";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { PlanRow } from "@/lib/commercialPlan";
 import type { QuotaRow, SellerLite } from "@/hooks/useCommercialPlan";
-import { commercialEffort } from "@/lib/commercialEfficiency";
 import { PlanGoalDistribution } from "./PlanGoalDistribution";
 import type { AnnualSettings } from "@/lib/commercialTopDown";
-import { annualQuotaView, bulkQuotaEdits, enabledEfficiencySellers, quotaKey } from "@/lib/annualQuotas";
+import { annualQuotaView, bulkQuotaEdits, quotaKey } from "@/lib/annualQuotas";
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const labelMonth = (ym: string) => `${MONTHS[Number(ym.slice(5))-1]}/${ym.slice(2,4)}`;
@@ -20,7 +18,6 @@ const money = (v: number | null | undefined) => v == null ? "—" : `R$ ${(Math.
 type QuotaSave = Pick<QuotaRow, "year_month" | "seller_id" | "quota_new_mrr" | "weight" | "is_manual">;
 interface Props {
   sellers: SellerLite[];
-  enabledSellerIds: string[];
   historyByMonth: Record<string, Record<string, number>>;
   rows: PlanRow[];
   savedQuotas: QuotaRow[];
@@ -30,17 +27,14 @@ interface Props {
   onSave: (rows: QuotaSave[]) => Promise<void>;
   windowMonths?: number;
   onWindowMonthsChange?: (v: number) => void;
-  commercialArpa?: number;
-  freetrialSalesPct?: number;
   assumptionsDirty?: boolean;
   /** Premissas em tela (campanha por mês, mix e ticket de planos). */
   settings?: AnnualSettings;
   planMixSuggested?: boolean;
 }
 
-export function QuotasPanel({ sellers, enabledSellerIds, historyByMonth, rows, savedQuotas, currentMonth, canEdit, onOpenMonth, onSave, windowMonths: sharedWindow, onWindowMonthsChange, commercialArpa = 200, freetrialSalesPct = 12, assumptionsDirty = false, settings, planMixSuggested = false }: Props) {
+export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, currentMonth, canEdit, onOpenMonth, onSave, windowMonths: sharedWindow, onWindowMonthsChange, assumptionsDirty = false, settings, planMixSuggested = false }: Props) {
   const [year, setYear] = useState(currentMonth.slice(0,4));
-  const [effMonth, setEffMonth] = useState(currentMonth);
   const [localWindow, setLocalWindow] = useState(6);
   const windowMonths = sharedWindow ?? localWindow;
   const [edits, setEdits] = useState<Record<string,string>>({});
@@ -51,7 +45,7 @@ export function QuotasPanel({ sellers, enabledSellerIds, historyByMonth, rows, s
   const [bulkFrom, setBulkFrom] = useState("01");
   const [bulkTo, setBulkTo] = useState("12");
   const [bulkValue, setBulkValue] = useState("");
-  useEffect(() => { setYear(currentMonth.slice(0,4)); setEffMonth(currentMonth); }, [currentMonth]);
+  useEffect(() => { setYear(currentMonth.slice(0,4)); }, [currentMonth]);
   useEffect(() => {
     let alive = true;
     setLoading(true); setLoadError(null);
@@ -64,8 +58,6 @@ export function QuotasPanel({ sellers, enabledSellerIds, historyByMonth, rows, s
     return rows.find(r => r.yearMonth === ym) ?? {...rows[0], yearMonth:ym, newMrrTarget:null} as PlanRow;
   }), [year, rows]);
   const view = useMemo(() => annualQuotaView(annualRows, sellers, savedQuotas, historyByMonth, currentMonth, windowMonths, edits), [annualRows, sellers, savedQuotas, historyByMonth, currentMonth, windowMonths, edits]);
-  const enabled = enabledEfficiencySellers(sellers, enabledSellerIds);
-  const selected = view.find(v => v.month === effMonth) ?? view[0];
   const dirty = Object.keys(edits).length > 0;
   const invalid = Object.values(edits).some(v => v.trim() === '' || !Number.isFinite(Number(v)) || Number(v) < 0);
   const annualTotal = view.reduce((a,v) => a+v.total,0);
@@ -93,7 +85,7 @@ export function QuotasPanel({ sellers, enabledSellerIds, historyByMonth, rows, s
     <div className="flex flex-wrap justify-between gap-3">
       <div><h3 className="font-heading font-semibold text-base">Quotas por vendedor · Ano inteiro</h3><p className="text-sm text-muted-foreground">Janeiro a dezembro, com ajustes individuais ou em massa. Valores em R$ de New MRR; as metas oficiais não são alteradas.</p></div>
       <div className="flex gap-2 items-end">
-        <div><Label className="text-xs">Ano</Label><Select value={year} onValueChange={v => { setYear(v); setEffMonth(`${v}-01`); }} disabled={dirty || saving}><SelectTrigger aria-label="Ano das quotas" className="w-24"><SelectValue/></SelectTrigger><SelectContent>{years.map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}</SelectContent></Select></div>
+        <div><Label className="text-xs">Ano</Label><Select value={year} onValueChange={setYear} disabled={dirty || saving}><SelectTrigger aria-label="Ano das quotas" className="w-24"><SelectValue/></SelectTrigger><SelectContent>{years.map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}</SelectContent></Select></div>
         <div><Label className="text-xs">Janela de histórico</Label><Select value={String(windowMonths)} onValueChange={v => {setLocalWindow(Number(v)); onWindowMonthsChange?.(Number(v));}} disabled={saving}><SelectTrigger aria-label="Janela de histórico das quotas" className="w-28"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="3">3 meses</SelectItem><SelectItem value="6">6 meses</SelectItem></SelectContent></Select></div>
       </div>
     </div>
@@ -119,19 +111,6 @@ export function QuotasPanel({ sellers, enabledSellerIds, historyByMonth, rows, s
     {invalid && <p role="alert" className="text-destructive text-sm">Informe quotas válidas, não negativas. Campos vazios não são salvos.</p>}
     {canEdit && <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={!dirty || saving} onClick={()=>setEdits({})}>Descartar ajustes</Button><Button disabled={!dirty || invalid || saving || loading || !!loadError} onClick={save}>{saving ? 'Salvando...' : 'Salvar quotas do ano'}</Button></div>}
     <p className="text-xs text-muted-foreground">Rateio automático usa o histórico anterior ao início do plano, na janela selecionada. Quotas manuais salvas permanecem; sem histórico, ajuste manualmente. Diferença = distribuído − alvo do plano. Descarte ou salve os ajustes antes de trocar de ano.</p>
-    <section className="rounded-lg border border-primary/30 p-4 space-y-4" aria-label="Eficiência operacional comercial">
-      <div className="flex flex-wrap justify-between gap-3"><div><h3 className="font-heading font-semibold">Eficiência operacional · Régua por vendedor</h3><p className="text-sm text-muted-foreground">Somente vendedores ativos habilitados nas Premissas. Freetrial → negociação pelo WhatsApp → venda; reunião é eventual.</p></div><Select value={effMonth} onValueChange={setEffMonth}><SelectTrigger aria-label="Mês da eficiência" className="w-32"><SelectValue/></SelectTrigger><SelectContent>{view.map(v=><SelectItem key={v.month} value={v.month}>{labelMonth(v.month)}</SelectItem>)}</SelectContent></Select></div>
-      <div className="grid sm:grid-cols-3 gap-3">{[['ARPA comercial esperado',money(commercialArpa)],['Vendas / Freetrials',`${freetrialSalesPct.toLocaleString('pt-BR')}%`],['Referência de 50 vendas / mês',`${money(50*commercialArpa)} de MRR`]].map(([label,value])=><div key={label} className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="font-semibold">{value}</p></div>)}</div>
-      <p className="text-xs text-muted-foreground">Ajuste ARPA, conversão e vendedores em Premissas e clique em Salvar premissas. Melhor ARPA reduz vendas necessárias; melhor conversão reduz Freetrials, sem aumentar equipe.</p>
-      {assumptionsDirty && <Badge variant="outline">Simulação com premissas não salvas</Badge>}
-      <div className="overflow-x-auto"><Table><TableHeader><TableRow>{['Vendedor','Quota MRR','Vendas / mês','Vendas / semana','Freetrials / mês','Freetrials / dia útil'].map(l=><TableHead key={l} className="text-right first:text-left">{l}</TableHead>)}</TableRow></TableHeader><TableBody>{enabled.map(s=>{
-        const quota=selected?.cells.find(c=>c.sellerId===s.id)?.value ?? 0;
-        const effort=commercialEffort(quota,commercialArpa,freetrialSalesPct,selected?.month ?? effMonth);
-        return <TableRow key={s.id}><TableCell>{s.name}</TableCell><TableCell className="text-right">{money(quota)}</TableCell>{[effort?.sales,effort?.salesPerWeek,effort?.freetrials,effort?.freetrialsPerDay].map((n,i)=><TableCell key={i} className="text-right">{n ?? '—'}</TableCell>)}</TableRow>;
-      })}{!enabled.length && <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground">Nenhum vendedor habilitado nas Premissas.</TableCell></TableRow>}</TableBody></Table></div>
-      <p className="text-xs text-muted-foreground">Estimativa sobre a quota, não realizado. Se incluir recuperações, upsell, cross-sell ou 4blue, as vendas são equivalentes de MRR, não meta exclusiva de novos Freetrials. Contratações futuras continuam na capacidade do Top-down.</p>
-      <p className="text-xs text-muted-foreground">Volumes arredondados para cima. Dias úteis: segunda a sexta, sem descontar feriados. Freetrials são base necessária, não mensagens. Conversão reunião → fechamento não medida: não estimamos reuniões.</p>
-    </section>
   </CardContent></Card>
   </div>;
 }

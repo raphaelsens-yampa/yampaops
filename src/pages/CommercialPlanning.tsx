@@ -136,7 +136,7 @@ export default function CommercialPlanningPage() {
           <div>
             <h1 className="font-heading font-bold text-xl md:text-2xl">Planejamento Comercial</h1>
             <p className="text-sm text-muted-foreground">
-              Plano de MRR (12 meses), quotas por vendedor e eficiência comercial.
+              Plano de MRR (12 meses), equipe e quotas por vendedor.
               {lastRealizedLabel && ` Último MRR oficial Geral: ${lastRealizedLabel}.`}
             </p>
           </div>
@@ -249,9 +249,6 @@ export default function CommercialPlanningPage() {
               canEdit={canEdit}
               onOpenMonth={plan.loadQuotas}
               onSave={plan.saveQuotas}
-              enabledSellerIds={draft.settings.sellerIds}
-              commercialArpa={draft.settings.commercialArpa ?? 200}
-              freetrialSalesPct={draft.settings.freetrialSalesPct ?? 12}
               assumptionsDirty={!!edits}
               settings={draft.settings}
               planMixSuggested={!edits && !Array.isArray(savedSettings?.planMixByMonth) && !!draft.settings.planMixByMonth}
