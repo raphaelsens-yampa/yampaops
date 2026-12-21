@@ -188,12 +188,13 @@ export function useCommercialPlan(include4blue = true) {
   useEffect(() => { void loadBase(); }, [loadBase]);
 
   const loadQuotas = useCallback(async (yearMonth: string) => {
-    const { data } = await supabase
-      .from("commercial_plan_quotas")
-      .select("*")
-      .eq("year_month", `${yearMonth}-01`)
-      .order("seller_id");
-    setQuotaRows((data as QuotaRow[]) || []);
+    const year = yearMonth.slice(0, 4);
+    const { data, error } = await fetchAllPaged<QuotaRow>(() => supabase
+      .from("commercial_plan_quotas").select("*")
+      .gte("year_month", `${year}-01-01`).lte("year_month", `${year}-12-31`)
+      .order("year_month").order("seller_id"));
+    if (error) throw new Error(error);
+    setQuotaRows(data);
   }, []);
 
   // New MRR = novas vendas + recuperados + upsell; Churn MRR = churn + downsell.
@@ -255,17 +256,14 @@ export function useCommercialPlan(include4blue = true) {
     });
   }, []);
 
-  const saveQuotas = useCallback(async (yearMonth: string, rows: Array<Omit<QuotaRow, "id" | "year_month">>) => {
-    await supabase.from("commercial_plan_quotas").delete().eq("year_month", `${yearMonth}-01`);
-    if (!rows.length) {
-      setQuotaRows([]);
-      return;
-    }
-    const payload = rows.map((r) => ({ ...r, year_month: `${yearMonth}-01` }));
-    const { error } = await supabase.from("commercial_plan_quotas").insert(payload);
+  const saveQuotas = useCallback(async (rows: Array<Pick<QuotaRow, "year_month" | "seller_id" | "quota_new_mrr" | "weight" | "is_manual">>) => {
+    if (!rows.length) return;
+    const { data, error } = await supabase.from("commercial_plan_quotas")
+      .upsert(rows, { onConflict: "year_month,seller_id" }).select("*");
     if (error) throw new Error(error.message);
-    await loadQuotas(yearMonth);
-  }, [loadQuotas]);
+    const keys = new Set(rows.map(r => `${r.year_month}|${r.seller_id}`));
+    setQuotaRows(prev => [...prev.filter(r => !keys.has(`${r.year_month}|${r.seller_id}`)), ...(data as QuotaRow[])]);
+  }, []);
 
   return {
     loading,

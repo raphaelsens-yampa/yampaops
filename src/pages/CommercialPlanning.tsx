@@ -244,6 +244,7 @@ export default function CommercialPlanningPage() {
               canEdit={canEdit}
               onOpenMonth={plan.loadQuotas}
               onSave={plan.saveQuotas}
+              enabledSellerIds={draft.settings.sellerIds}
               commercialArpa={draft.settings.commercialArpa ?? 200}
               freetrialSalesPct={draft.settings.freetrialSalesPct ?? 12}
               assumptionsDirty={!!edits}

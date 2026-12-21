@@ -1,5 +1,10 @@
 # Roadmap
 
+## Quotas anuais e seleção de vendedores
+- [x] Visão de janeiro a dezembro com edição individual e em massa, salva em conjunto
+- [x] Eficiência somente para vendedores habilitados nas Premissas
+- [x] 42 testes passaram; tela validou março–maio, gravação em conjunto, falha sem perder ajustes, recarga e somente habilitados (gravação simulada)
+
 ## Eficiência comercial em Quotas
 - [x] Premissas ajustáveis R$200 e 12%, régua por vendedor e esforço por dia útil
 - [x] Remover Cobertura de Pipeline sem alterar metas oficiais
