@@ -1,5 +1,10 @@
 # Roadmap
 
+## Eficiência comercial em Quotas
+- [x] Premissas ajustáveis R$200 e 12%, régua por vendedor e esforço por dia útil
+- [x] Remover Cobertura de Pipeline sem alterar metas oficiais
+- [x] 36 testes passaram; tela validou 50 vendas/417 Freetrials, conversão 15%/334 e bloqueio de 0%; sem gravação real
+
 ## Calendário mensal de contratações (21/12/2026)
 - [x] Quantidade por mês nas Premissas e Top-down; planos antigos mantêm a data escolhida
 - [x] Capacidade acumulada e rateio mensal; zero no ano preserva a distribuição sem contratação

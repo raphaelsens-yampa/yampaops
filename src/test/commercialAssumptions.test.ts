@@ -24,6 +24,8 @@ describe('Premissas do Planejamento Comercial', () => {
     const draft = defaultAnnualDraft({ savedTarget: 462000, saved: settings, seed: 333433, avgChurn: 20000, sellerIds: ['a', 'b', 'c'] });
     expect(draft.settings.targetCoverage).toBe(1);
     expect(draft.settings.quotaWindowMonths).toBe(6);
+    expect(draft.settings.commercialArpa).toBe(200);
+    expect(draft.settings.freetrialSalesPct).toBe(12);
     expect(draft.settings.extraHeadcountStartMonth).toBe(1);
     expect(draft.settings.hiresByMonth).toEqual(Array(12).fill(0));
     expect(draft.settings.expansion).toMatchObject({ origin: 'todas', scenario: 'realista', rampMonths: 6 });

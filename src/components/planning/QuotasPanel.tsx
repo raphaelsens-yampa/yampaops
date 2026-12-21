@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { RefreshCw, Save } from "lucide-react";
 import { addMonths, buildQuotaShares, type PlanRow } from "@/lib/commercialPlan";
 import type { QuotaRow, SellerLite } from "@/hooks/useCommercialPlan";
+import { commercialEffort } from "@/lib/commercialEfficiency";
 
 const MONTHS_SHORT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
@@ -38,10 +39,14 @@ interface Props {
   /** Premissa compartilhada com a aba Premissas; sem ela o painel guarda o valor localmente. */
   windowMonths?: number;
   onWindowMonthsChange?: (v: number) => void;
+  commercialArpa?: number;
+  freetrialSalesPct?: number;
+  assumptionsDirty?: boolean;
 }
 
-export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, currentMonth, canEdit, onOpenMonth, onSave, windowMonths: sharedWindow, onWindowMonthsChange }: Props) {
+export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, currentMonth, canEdit, onOpenMonth, onSave, windowMonths: sharedWindow, onWindowMonthsChange, commercialArpa = 200, freetrialSalesPct = 12, assumptionsDirty = false }: Props) {
   const [month, setMonth] = useState(currentMonth);
+  useEffect(() => { setMonth(currentMonth); }, [currentMonth]);
   const [localWindow, setLocalWindow] = useState(6);
   const windowMonths = sharedWindow ?? localWindow;
   const setWindowMonths = (v: number) => { setLocalWindow(v); onWindowMonthsChange?.(v); };
@@ -265,6 +270,30 @@ export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, curren
           bloco acima). Sem histórico na janela, a quota fica zerada para ajuste manual.
           {windowMonths === 3 ? " Janela: últimos 3 meses." : " Janela: últimos 6 meses."}
         </p>
+        <section className="rounded-lg border border-primary/30 p-4 space-y-4" aria-label="Eficiência operacional comercial">
+          <div>
+            <h3 className="font-heading font-semibold">Eficiência operacional · Régua por vendedor</h3>
+            <p className="text-sm text-muted-foreground">Freetrial → abordagem e negociação pelo WhatsApp → venda. Reunião de fechamento é eventual, não uma etapa obrigatória.</p>
+          </div>
+          <div className="grid sm:grid-cols-3 gap-3">
+            <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">ARPA comercial esperado</p><p className="font-semibold">{fmtBRL(commercialArpa)}</p></div>
+            <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Vendas / Freetrials</p><p className="font-semibold">{freetrialSalesPct.toLocaleString('pt-BR')}%</p></div>
+            <div className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">Referência de 50 vendas / mês</p><p className="font-semibold">{fmtBRL(50 * commercialArpa)} de MRR</p><p className="text-xs text-muted-foreground">Referência, não quota fixa.</p></div>
+          </div>
+          <p className="text-xs text-muted-foreground">Ajuste ARPA e conversão em Premissas → Quotas e clique em Salvar premissas. Melhorar ARPA reduz vendas necessárias; melhorar conversão reduz o volume de Freetrials necessário, sem aumentar a equipe.</p>
+          {assumptionsDirty && <Badge variant="outline">Simulação com premissas não salvas</Badge>}
+          <div className="overflow-x-auto"><Table>
+            <TableHeader><TableRow>
+              {['Vendedor', 'Quota MRR', 'Vendas equivalentes / mês', 'Vendas / semana', 'Freetrials / mês', 'Freetrials / dia útil'].map(label => <TableHead key={label} className="text-right first:text-left">{label}</TableHead>)}
+            </TableRow></TableHeader>
+            <TableBody>{view.map(r => {
+              const effort = commercialEffort(r.quota, commercialArpa, freetrialSalesPct, month);
+              return <TableRow key={r.sellerId}><TableCell>{r.name}</TableCell><TableCell className="text-right">{fmtBRL(r.quota)}</TableCell>{[effort?.sales, effort?.salesPerWeek, effort?.freetrials, effort?.freetrialsPerDay].map((v, i) => <TableCell key={i} className="text-right">{v ?? '—'}</TableCell>)}</TableRow>;
+            })}</TableBody>
+          </Table></div>
+          <p className="text-xs text-muted-foreground">Estimativa sobre a quota exibida, não realizado. Se ela incluir recuperações, upsell, cross-sell ou 4blue, as vendas são equivalentes de MRR, não uma meta exclusiva de novos Freetrials. Contratações do calendário continuam na capacidade do Top-down; esta lista mostra apenas vendedores ativos cadastrados, sem inventar nomes para futuras contratações.</p>
+          <p className="text-xs text-muted-foreground">Volumes arredondados para cima para cobrir a quota. Dias úteis: segunda a sexta, sem descontar feriados. Freetrials representam a base necessária, não quantidade de mensagens. Conversão reunião → fechamento: não medida; não estimamos reuniões. Essa medição via RD CRM fica para uma definição própria das etapas e registros.</p>
+        </section>
       </CardContent>
     </Card>
   );

@@ -96,6 +96,8 @@ export function AssumptionsPanel(props: Props) {
             ))}
           </div>
         );
+      case "commercialArpa": return num(item.label, s.commercialArpa ?? 200, (v) => onPatch({ commercialArpa: v }), { money: true });
+      case "freetrialSalesPct": return num(item.label, s.freetrialSalesPct ?? 12, (v) => onPatch({ freetrialSalesPct: v }));
       case "capacity": return num(item.label, s.capacity, (v) => onPatch({ capacity: Number.isNaN(v) ? null : v }), { money: true });
       case "rampPct": return num(item.label, s.rampPct, (v) => onPatch({ rampPct: v }));
       case "hiresByMonth": return <HiringCalendar value={monthlyHires(s)} onChange={v => onPatch({ hiresByMonth: v })} />;

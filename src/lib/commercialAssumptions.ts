@@ -58,6 +58,8 @@ export function defaultAnnualDraft(input: {
       churnMrr: general && saved.churnMrr != null ? roundMrr(saved.churnMrr) : input.avgChurn == null ? NaN : roundMrr(input.avgChurn),
       fourBlueTicket: saved.fourBlueTicket ?? input.historyFourBlueTicket ?? null,
       expansion: resolveExpansion(saved.expansion),
+      commercialArpa: saved.commercialArpa ?? 200,
+      freetrialSalesPct: saved.freetrialSalesPct ?? 12,
     },
   };
 }
@@ -104,7 +106,7 @@ export interface AssumptionItem {
 /** Campos salvos que precisam aparecer na aba Premissas. */
 export const ASSUMPTION_SETTING_KEYS: Array<keyof AnnualSettings | 'target'> = [
   'target', 'startMrr', 'churnMrr', 'weights', 'shares', 'fourBlueTicket', 'sellerIds', 'capacity',
-  'rampPct', 'hiresByMonth', 'targetCoverage', 'quotaWindowMonths', 'funnelId', 'expansion',
+  'rampPct', 'hiresByMonth', 'quotaWindowMonths', 'funnelId', 'expansion', 'commercialArpa', 'freetrialSalesPct',
 ];
 
 const money = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '—' : `R$ ${roundMrr(v).toLocaleString('pt-BR')}`);
@@ -135,7 +137,7 @@ export function buildAssumptionCatalog(ctx: AssumptionContext): AssumptionItem[]
   const exp = resolveExpansion(s.expansion);
   const G = {
     meta: 'Meta e base (Geral)', saz: 'Sazonalidade', split: 'Split por origem', equipe: 'Equipe e capacidade',
-    cresc: 'Crescimento mensal', hist: 'Histórico usado como referência', funil: 'Funil e pipeline',
+    cresc: 'Crescimento mensal', hist: 'Histórico usado como referência', funil: 'Referência do CRM',
     quotas: 'Quotas', base: 'Potencial da Base',
   };
   return [
@@ -157,7 +159,8 @@ export function buildAssumptionCatalog(ctx: AssumptionContext): AssumptionItem[]
     { id: 'funnelId', group: G.funil, label: 'Funil do CRM', value: ctx.funnelTitle || '—', source: 'Informada', editable: true, settingsKey: 'funnelId', impact: 'Define de qual funil vêm a taxa de ganho, o ticket médio e o pipeline aberto.' },
     { id: 'winRate', group: G.funil, label: 'Taxa de ganho (média de 3 meses)', value: pct(ctx.winRate, 1), source: 'Calculada', editable: false, impact: 'Entradas necessárias = meta de deals ÷ taxa de ganho.' },
     { id: 'avgTicket', group: G.funil, label: 'Ticket médio ganho (média de 3 meses)', value: money(ctx.avgTicket), source: 'Calculada', editable: false, impact: 'Converte New MRR em meta de deals e entradas em pipeline necessário.' },
-    { id: 'targetCoverage', group: G.funil, label: 'Cobertura alvo do pipeline', value: `${(s.targetCoverage ?? ASSUMPTION_DEFAULTS.targetCoverage).toLocaleString('pt-BR')}x`, source: 'Informada', editable: true, settingsKey: 'targetCoverage', impact: 'Multiplica o pipeline necessário para cobrir a meta.' },
+    { id: 'commercialArpa', group: G.quotas, label: 'ARPA esperado das vendas do Comercial', value: money(s.commercialArpa ?? 200), source: 'Informada', editable: true, settingsKey: 'commercialArpa', impact: 'Referência informada de R$200. Converte a quota em vendas equivalentes; não altera o MRR anual nem as metas oficiais.' },
+    { id: 'freetrialSalesPct', group: G.quotas, label: 'Conversão Vendas / Freetrials (%)', value: pct(s.freetrialSalesPct ?? 12), source: 'Informada', editable: true, settingsKey: 'freetrialSalesPct', impact: 'Referência histórica informada de 12%. Estima Freetrials necessários para as vendas, não mensagens WhatsApp ou reuniões.' },
     { id: 'quotaWindowMonths', group: G.quotas, label: 'Janela de histórico para rateio', value: `${s.quotaWindowMonths ?? ASSUMPTION_DEFAULTS.quotaWindowMonths} meses`, source: 'Informada', editable: true, settingsKey: 'quotaWindowMonths', impact: 'Período do histórico de cada vendedor usado para sugerir a divisão das quotas.' },
     { id: 'expOrigin', group: G.base, label: 'Origem da base', value: ORIGIN_LABEL[exp.origin], source: 'Informada', editable: true, settingsKey: 'expansion', impact: 'Quais clientes entram na projeção de upsell e cross-sell.' },
     { id: 'expScenario', group: G.base, label: 'Cenário de adoção', value: SCENARIO_LABEL[exp.scenario], source: 'Informada', editable: true, settingsKey: 'expansion', impact: 'Taxa de adoção aplicada a cada trilha.' },

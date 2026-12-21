@@ -17,7 +17,6 @@ import { buildPlanMonths, growthPctForMonth, planWindow } from "@/lib/commercial
 import { averageFunnelKpis } from "@/lib/commercialPlan";
 import { PlanMrrBridge } from "@/components/planning/PlanMrrBridge";
 import { QuotasPanel } from "@/components/planning/QuotasPanel";
-import { PipelineCoverage } from "@/components/planning/PipelineCoverage";
 import { BaseExpansionPanel } from "@/components/planning/BaseExpansionPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCommercialAnnualPlan } from "@/hooks/useCommercialAnnualPlan";
@@ -134,7 +133,7 @@ export default function CommercialPlanningPage() {
           <div>
             <h1 className="font-heading font-bold text-xl md:text-2xl">Planejamento Comercial</h1>
             <p className="text-sm text-muted-foreground">
-              Plano de MRR (12 meses), quotas por vendedor e cobertura de pipeline.
+              Plano de MRR (12 meses), quotas por vendedor e eficiência comercial.
               {lastRealizedLabel && ` Último MRR oficial Geral: ${lastRealizedLabel}.`}
             </p>
           </div>
@@ -245,23 +244,14 @@ export default function CommercialPlanningPage() {
               canEdit={canEdit}
               onOpenMonth={plan.loadQuotas}
               onSave={plan.saveQuotas}
+              commercialArpa={draft.settings.commercialArpa ?? 200}
+              freetrialSalesPct={draft.settings.freetrialSalesPct ?? 12}
+              assumptionsDirty={!!edits}
               windowMonths={draft.settings.quotaWindowMonths}
               onWindowMonthsChange={(v) => patchDraft({ quotaWindowMonths: v })}
             />
 
-            <PipelineCoverage
-              funnels={funnel.funnels}
-              funnelId={funnelId}
-              onFunnelChange={(id) => patchDraft({ funnelId: id })}
-              kpis={funnel.kpis}
-              openPipeline={funnel.openPipeline}
-              rows={rows}
-              currentMonth={currentMonth}
-              loading={funnel.loading}
-              hasFunnelData={funnel.hasFunnelData}
-              targetCoverage={draft.settings.targetCoverage}
-              onTargetCoverageChange={(v) => patchDraft({ targetCoverage: v })}
-            />
+
           </>
         )}
           </TabsContent>

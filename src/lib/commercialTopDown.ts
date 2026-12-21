@@ -31,6 +31,9 @@ export interface AnnualSettings {
   /** Funil do CRM usado na cobertura de pipeline. */
   funnelId?: string;
   expansion?: ExpansionAssumptions;
+  /** Referências informadas para a régua Freetrial → venda comercial. */
+  commercialArpa?: number;
+  freetrialSalesPct?: number;
 }
 export function validateAnnual(target: number, s: Partial<AnnualSettings> | null | undefined): string | null {
   if (!s || typeof s !== 'object') return 'Complete as premissas do plano anual.';
@@ -51,6 +54,8 @@ export function validateAnnual(target: number, s: Partial<AnnualSettings> | null
   if (s.fourBlueTicket != null && (!Number.isFinite(s.fourBlueTicket) || s.fourBlueTicket <= 0)) return 'Informe um ticket 4blue positivo ou deixe vazio.';
   if (s.targetCoverage != null && (!Number.isFinite(s.targetCoverage) || s.targetCoverage <= 0)) return 'A cobertura alvo do pipeline deve ser positiva.';
   if (s.quotaWindowMonths != null && (!Number.isInteger(s.quotaWindowMonths) || s.quotaWindowMonths < 1 || s.quotaWindowMonths > 24)) return 'A janela de histórico das quotas deve ficar entre 1 e 24 meses.';
+  if (s.commercialArpa != null && (!Number.isFinite(s.commercialArpa) || s.commercialArpa <= 0)) return 'Informe um ARPA comercial positivo.';
+  if (s.freetrialSalesPct != null && (!Number.isFinite(s.freetrialSalesPct) || s.freetrialSalesPct <= 0 || s.freetrialSalesPct > 100)) return 'A conversão Vendas / Freetrials deve ficar acima de 0% e até 100%.';
   const ramp = s.expansion?.rampMonths;
   if (ramp != null && (!Number.isInteger(ramp) || ramp < 1 || ramp > 36)) return 'A rampa do Potencial da Base deve ficar entre 1 e 36 meses.';
   return null;
