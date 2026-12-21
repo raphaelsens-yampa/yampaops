@@ -10,8 +10,8 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { allocateMoney, buildAnnualPlan, capacityForMonth, headcountForMonth, ORIGIN_LABELS, fourBlueQuantity, roundMrr, normalizeAnnual, validateAnnual, type AnnualSettings } from '@/lib/commercialTopDown';
+import { HiringCalendar } from './HiringCalendar';
+import { allocateMoney, buildAnnualPlan, capacityForMonth, headcountForMonth, monthlyHires, ORIGIN_LABELS, fourBlueQuantity, roundMrr, normalizeAnnual, validateAnnual, type AnnualSettings } from '@/lib/commercialTopDown';
 import { addMonths, type PlanRow } from '@/lib/commercialPlan';
 import type { SellerLite } from '@/hooks/useCommercialPlan';
 import type { useCommercialAnnualPlan } from '@/hooks/useCommercialAnnualPlan';
@@ -38,7 +38,7 @@ export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdi
   function start(){
     const hist=annual.history.data;
     setTarget(data?.target||462000);
-    setForm({enabled:true,weights:Array(12).fill(1),shares:hist?.sum?hist.shares:[100,0,0,0,0,0],capacity:null,rampPct:100,extraHeadcount:0,...saved,sellerIds:(saved?.sellerIds||sellers.map(s=>s.id)).filter(id=>sellers.some(s=>s.id===id)),scope:"general",startMrr:roundMrr(saved?.scope==="general"?saved.startMrr:seed||0),churnMrr:avgChurn==null?NaN:roundMrr(saved?.scope==="general"?saved.churnMrr:avgChurn),fourBlueTicket:saved?.fourBlueTicket??hist?.fourBlueTicket??null});
+    setForm({enabled:true,weights:Array(12).fill(1),shares:hist?.sum?hist.shares:[100,0,0,0,0,0],capacity:null,rampPct:100,extraHeadcount:0,...saved,hiresByMonth:monthlyHires(saved||{}),sellerIds:(saved?.sellerIds||sellers.map(s=>s.id)).filter(id=>sellers.some(s=>s.id===id)),scope:"general",startMrr:roundMrr(saved?.scope==="general"?saved.startMrr:seed||0),churnMrr:avgChurn==null?NaN:roundMrr(saved?.scope==="general"?saved.churnMrr:avgChurn),fourBlueTicket:saved?.fourBlueTicket??hist?.fourBlueTicket??null});
     setPreview(false);setOpen(true);
   }
   function patch(p:Partial<AnnualSettings>){setForm(f=>f?{...f,...p}:f);setPreview(false);}
@@ -67,10 +67,10 @@ export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdi
             <p className="text-xs text-muted-foreground">Qtd. 4blue estimada = MRR da Origem 4blue ÷ ticket de {money(saved.fourBlueTicket)}, com arredondamento universal; o total anual soma as quantidades mensais. Não soma MRR novamente.</p>
           </TabsContent>
           <TabsContent value="capacidade" className="space-y-3">
-            <p className="text-sm">Equipe selecionada: <strong>{selectedIds.length}</strong> vendedores ativos + <strong>{saved.extraHeadcount||0}</strong> contratações previstas a partir de <strong>{MONTHS[(saved.extraHeadcountStartMonth??1)-1]}/27</strong>. Capacidade por pessoa: <strong>{money(saved.capacity)}/mês</strong> · produtividade: {pct(saved.rampPct)}.</p>
+            <p className="text-sm">Equipe selecionada: <strong>{selectedIds.length}</strong> vendedores ativos + <strong>{monthlyHires(saved).reduce((a,b)=>a+b,0)}</strong> contratações previstas no calendário mensal. Capacidade por pessoa: <strong>{money(saved.capacity)}/mês</strong> · produtividade: {pct(saved.rampPct)}.</p>
             {saved.capacity==null&&<p className="text-sm text-muted-foreground">Informe a capacidade por vendedor no Top-down para calcular cobertura, equipe necessária e contratações.</p>}
             <div className="overflow-x-auto"><Table><TableHeader><TableRow>{['Mês','Equipe disponível','New MRR alvo','Capacidade da equipe','Cobertura','Equipe necessária','Contratações adicionais'].map(l=><TableHead key={l} className="text-right first:text-left">{l}</TableHead>)}</TableRow></TableHeader><TableBody>{annualRows.map(r=>{const headcount=headcountForMonth(saved,Number(r.yearMonth.slice(5)),selectedIds.length);const c=capacityForMonth(r.newMrrTarget||0,headcount,saved.capacity,saved.rampPct);return <TableRow key={r.yearMonth}><TableCell>{MONTHS[Number(r.yearMonth.slice(5))-1]}/27</TableCell><TableCell className="text-right">{headcount}</TableCell><TableCell className="text-right">{money(r.newMrrTarget)}</TableCell><TableCell className="text-right">{money(c.available)}</TableCell><TableCell className="text-right"><Badge variant={c.coverage!=null&&c.coverage<100?'destructive':'outline'}>{pct(c.coverage)}</Badge></TableCell><TableCell className="text-right">{c.required??'—'}</TableCell><TableCell className="text-right">{c.gap??'—'}</TableCell></TableRow>})}</TableBody></Table></div>
-            <p className="text-xs text-muted-foreground">Simulação de capacidade em New MRR, não volume de leads. Contratações previstas contam a partir do mês escolhido; o crescimento líquido é distribuído por sazonalidade × equipe disponível, mantendo a meta anual e o churn mensal. Produtividade ajusta rampa/ociosidade.</p>
+            <p className="text-xs text-muted-foreground">Simulação de capacidade em New MRR, não volume de leads. Cada contratação conta a partir de seu mês de entrada e acumula nos meses seguintes; o crescimento líquido é distribuído por sazonalidade × equipe disponível, mantendo a meta anual e o churn mensal. Produtividade ajusta rampa/ociosidade.</p>
           </TabsContent>
         </Tabs>
         {canEdit&&<Button variant="outline" onClick={disable} disabled={annual.save.isPending}>Voltar ao plano mensal</Button>}
@@ -91,8 +91,8 @@ export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdi
         </div>
         <NumberField label="Ticket médio Origem 4blue (R$)" value={form.fourBlueTicket??null} onChange={v=>patch({fourBlueTicket:Number.isNaN(v)?null:v})}/><p className="text-xs text-muted-foreground">Ticket sugerido pelo histórico de operações 4blue. A quantidade mensal é estimada pelo MRR dividido pelo ticket; deixe vazio para não estimar.</p>
         <div><h3 className="font-semibold mb-2">Headcount x Capacidade</h3><p className="text-xs text-muted-foreground mb-2">Somente usuários com cadastro ativo na plataforma aparecem aqui. Ex-colaboradores e a conta de canal 4blue não entram no headcount.</p><div className="flex flex-wrap gap-3 mb-3">{sellers.map(s=><label key={s.id} className="flex items-center gap-2 text-sm"><Checkbox checked={form.sellerIds.includes(s.id)} onCheckedChange={v=>patch({sellerIds:v?[...form.sellerIds,s.id]:form.sellerIds.filter(id=>id!==s.id)})}/>{s.name}</label>)}</div>
-          <div className="grid sm:grid-cols-3 gap-3"><NumberField label="New MRR por vendedor/mês (R$)" value={form.capacity} onChange={v=>patch({capacity:Number.isNaN(v)?null:v})}/><NumberField label="Produtividade / rampa (%)" value={form.rampPct} onChange={v=>patch({rampPct:v})}/><NumberField label="Contratações previstas" value={form.extraHeadcount||0} onChange={v=>patch({extraHeadcount:v})}/></div>
-          <div className="mt-3 space-y-1"><Label htmlFor="td-headcount-month">Mês de entrada do novo headcount</Label><Select value={String(form.extraHeadcountStartMonth??1)} onValueChange={v=>patch({extraHeadcountStartMonth:Number(v)})}><SelectTrigger id="td-headcount-month" className="w-40"><SelectValue/></SelectTrigger><SelectContent>{['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((m,i)=><SelectItem key={m} value={String(i+1)}>{m}</SelectItem>)}</SelectContent></Select></div>
+          <div className="grid sm:grid-cols-2 gap-3"><NumberField label="New MRR por vendedor/mês (R$)" value={form.capacity} onChange={v=>patch({capacity:Number.isNaN(v)?null:v})}/><NumberField label="Produtividade / rampa (%)" value={form.rampPct} onChange={v=>patch({rampPct:v})}/></div>
+          <div className="mt-3 space-y-2"><h4 className="text-sm font-medium">Calendário de contratações</h4><HiringCalendar value={monthlyHires(form)} onChange={v=>patch({hiresByMonth:v})}/></div>
           <p className="text-xs text-muted-foreground mt-2">Referência dos selecionados nos últimos 3 meses fechados (inclui meses sem operações): {money(historicalPerSeller)} por vendedor/mês. Sem operações, o histórico não comprova capacidade.</p><Button variant="outline" size="sm" className="mt-2" disabled={!historicalPerSeller} onClick={()=>patch({capacity:roundMrr(historicalPerSeller!)})}>Usar produtividade histórica</Button>
         </div>
         {issue&&<p role="alert" className="text-sm text-destructive">{issue}</p>}

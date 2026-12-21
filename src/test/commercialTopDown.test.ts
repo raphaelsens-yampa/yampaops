@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { allocateMoney,buildAnnualPlan,capacityForMonth,headcountForMonth,planningOrigin,roundMrr,normalizeAnnual,fourBlueQuantity,activePlanningSellers,validateAnnual,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
+import { allocateMoney,buildAnnualPlan,capacityForMonth,headcountForMonth,monthlyHires,planningOrigin,roundMrr,normalizeAnnual,fourBlueQuantity,activePlanningSellers,validateAnnual,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
 const settings:AnnualSettings={enabled:true,startMrr:320000,churnMrr:18000,weights:Array(12).fill(1),shares:[30,30,20,10,10,0],sellerIds:['a','b'],capacity:10000,rampPct:100,extraHeadcount:0};
 const ctx={couponIds:new Set(['promo']),manualByEmail:new Map<string,boolean>()};
 const sale:PlanningConversion={customer_email:'cliente@teste.com',origem_cliente:'yampa',coupon_id:null,payment_status:'paid',conversion_type:'new',mrr:300,mrr_net:279};
@@ -54,6 +54,33 @@ describe('mix comercial Geral',()=>{
 });
 
 describe('Geral, arredondamento e headcount',()=>{
+ it('acumula várias contratações em vários meses sem antecipar entradas',()=>{
+  const s={...settings,hiresByMonth:[0,2,0,0,1,0,0,0,0,0,0,3]};
+  expect(headcountForMonth(s,1)).toBe(2);
+  expect(headcountForMonth(s,2)).toBe(4);
+  expect(headcountForMonth(s,4)).toBe(4);
+  expect(headcountForMonth(s,5)).toBe(5);
+  expect(headcountForMonth(s,11)).toBe(5);
+  expect(headcountForMonth(s,12)).toBe(8);
+  expect(capacityForMonth(30000,headcountForMonth(s,5),10000,100).available).toBe(50000);
+  const rows=buildAnnualPlan(2027,462000,s);
+  expect(rows[1].netMrrTarget).toBeCloseTo(rows[0].netMrrTarget!*2,1);
+  expect(rows[11].netMrrTarget).toBeCloseTo(rows[0].netMrrTarget!*4,1);
+  expect(rows[11].mrrEnd).toBe(462000);
+  expect(rows.reduce((a,r)=>a+r.newMrrTarget!,0)).toBeCloseTo(358000,2);
+ });
+ it('permite não contratar no ano e zera contratações legadas sem alterar a distribuição original',()=>{
+  const s={...settings,extraHeadcount:5,extraHeadcountStartMonth:7,hiresByMonth:Array(12).fill(0)};
+  expect(validateAnnual(462000,s)).toBeNull();
+  expect(headcountForMonth(s,12)).toBe(2);
+  expect(buildAnnualPlan(2027,462000,s)).toEqual(buildAnnualPlan(2027,462000,settings));
+  expect(validateAnnual(462000,{...s,sellerIds:[]})).toBeNull();
+ });
+ it('preserva o calendário antigo e rejeita quantidades mensais inválidas',()=>{
+  expect(monthlyHires({...settings,extraHeadcount:2,extraHeadcountStartMonth:7})).toEqual([0,0,0,0,0,0,2,0,0,0,0,0]);
+  for(const value of [-1,1.5,NaN,Infinity]) expect(validateAnnual(462000,{...settings,hiresByMonth:[value,...Array(11).fill(0)]})).toContain('quantidades mensais');
+  for(const value of [null,'inválido',[],Array(11).fill(0)]) expect(validateAnnual(462000,{...settings,hiresByMonth:value} as any)).toContain('quantidades mensais');
+ });
  it('contratações só entram no mês informado e redistribuem metas sem mudar o total anual',()=>{
   const s={...settings,extraHeadcount:2,extraHeadcountStartMonth:7};
   expect(headcountForMonth(s,6)).toBe(2);expect(headcountForMonth(s,7)).toBe(4);expect(headcountForMonth(s,12)).toBe(4);

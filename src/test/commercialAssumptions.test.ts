@@ -25,6 +25,7 @@ describe('Premissas do Planejamento Comercial', () => {
     expect(draft.settings.targetCoverage).toBe(1);
     expect(draft.settings.quotaWindowMonths).toBe(6);
     expect(draft.settings.extraHeadcountStartMonth).toBe(1);
+    expect(draft.settings.hiresByMonth).toEqual(Array(12).fill(0));
     expect(draft.settings.expansion).toMatchObject({ origin: 'todas', scenario: 'realista', rampMonths: 6 });
     expect(draft.settings.expansion!.tracks!.length).toBeGreaterThan(0);
     expect(draft.settings.startMrr).toBe(320000);
@@ -38,6 +39,16 @@ describe('Premissas do Planejamento Comercial', () => {
     expect(draft.settings.startMrr).toBe(333433);
     expect(draft.settings.churnMrr).toBe(20000);
     expect(draft.settings.sellerIds).toEqual(['a']);
+  });
+  it('converte contratação antiga para calendário e preserva múltiplos meses salvos', () => {
+    const input={seed:333433,avgChurn:18000,sellerIds:['a','b']};
+    expect(defaultAnnualDraft({...input,saved:{...settings,extraHeadcount:2,extraHeadcountStartMonth:7}}).settings.hiresByMonth).toEqual([0,0,0,0,0,0,2,0,0,0,0,0]);
+    const hiresByMonth=[0,2,0,0,1,0,0,0,0,0,0,3];
+    const draft=defaultAnnualDraft({...input,saved:{...settings,hiresByMonth}});
+    expect(draft.settings.hiresByMonth).toEqual(hiresByMonth);
+    const comparison=compareWithGoals(buildAnnualPlan(2027,draft.target,draft.settings),officialMonthlyGoals([],2027));
+    expect(comparison[1].metrics.newMrr.plan).toBeGreaterThan(comparison[0].metrics.newMrr.plan!);
+    expect(comparison[11].metrics.mrrEnd.plan).toBe(462000);
   });
 
   it('rejeita cobertura, janela e rampa inválidas', () => {

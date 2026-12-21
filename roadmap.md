@@ -1,5 +1,10 @@
 # Roadmap
 
+## Calendário mensal de contratações (21/12/2026)
+- [x] Quantidade por mês nas Premissas e Top-down; planos antigos mantêm a data escolhida
+- [x] Capacidade acumulada e rateio mensal; zero no ano preserva a distribuição sem contratação
+- [x] 46 testes passaram; tela validou fevereiro/maio/dezembro, capacidade acumulada, recarga, Top-down e zero no ano com gravação simulada
+
 ## Mês de entrada do headcount (21/12/2026)
 - [x] Seleção do mês nas Premissas e no Top-down, salva junto do plano anual
 - [x] Equipe e capacidade só incluem contratações a partir do mês escolhido

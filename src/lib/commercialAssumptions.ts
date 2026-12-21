@@ -6,7 +6,7 @@
 import type { PlanRow } from './commercialPlan';
 import { DEFAULT_TRACKS, SCENARIOS, type ExpansionTrack } from './baseExpansion';
 import {
-  ORIGIN_LABELS, buildAnnualPlan, capacityForMonth, headcountForMonth, roundMrr, validateAnnual,
+  ORIGIN_LABELS, buildAnnualPlan, capacityForMonth, headcountForMonth, monthlyHires, roundMrr, validateAnnual,
   type AnnualSettings, type ExpansionAssumptions,
 } from './commercialTopDown';
 
@@ -51,6 +51,7 @@ export function defaultAnnualDraft(input: {
       targetCoverage: ASSUMPTION_DEFAULTS.targetCoverage,
       quotaWindowMonths: ASSUMPTION_DEFAULTS.quotaWindowMonths,
       ...saved,
+      hiresByMonth: monthlyHires(saved),
       scope: 'general',
       sellerIds: (Array.isArray(saved.sellerIds) ? saved.sellerIds : input.sellerIds).filter((id) => active.has(id)),
       startMrr: roundMrr(general && saved.startMrr != null ? saved.startMrr : input.seed || 0),
@@ -103,7 +104,7 @@ export interface AssumptionItem {
 /** Campos salvos que precisam aparecer na aba Premissas. */
 export const ASSUMPTION_SETTING_KEYS: Array<keyof AnnualSettings | 'target'> = [
   'target', 'startMrr', 'churnMrr', 'weights', 'shares', 'fourBlueTicket', 'sellerIds', 'capacity',
-  'rampPct', 'extraHeadcount', 'extraHeadcountStartMonth', 'targetCoverage', 'quotaWindowMonths', 'funnelId', 'expansion',
+  'rampPct', 'hiresByMonth', 'targetCoverage', 'quotaWindowMonths', 'funnelId', 'expansion',
 ];
 
 const money = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '—' : `R$ ${roundMrr(v).toLocaleString('pt-BR')}`);
@@ -147,8 +148,7 @@ export function buildAssumptionCatalog(ctx: AssumptionContext): AssumptionItem[]
     { id: 'sellerIds', group: G.equipe, label: 'Vendedores ativos considerados', value: `${s.sellerIds.length} de ${ctx.activeSellerCount}`, source: 'Informada', editable: true, settingsKey: 'sellerIds', impact: 'Headcount usado na capacidade; só entram usuários com cadastro ativo.' },
     { id: 'capacity', group: G.equipe, label: 'New MRR por vendedor/mês', value: money(s.capacity), source: 'Informada', editable: true, settingsKey: 'capacity', impact: 'Capacidade da equipe, cobertura da meta e equipe necessária. Vazio = sem cálculo.' },
     { id: 'rampPct', group: G.equipe, label: 'Produtividade / rampa', value: pct(s.rampPct, 0), source: 'Informada', editable: true, settingsKey: 'rampPct', impact: 'Reduz a capacidade efetiva de cada vendedor (rampa ou ociosidade).' },
-    { id: 'extraHeadcount', group: G.equipe, label: 'Contratações previstas', value: String(s.extraHeadcount || 0), source: 'Informada', editable: true, settingsKey: 'extraHeadcount', impact: 'Soma à equipe a partir do mês de entrada; ajusta capacidade e rateio mensal sem mudar a meta anual.' },
-    { id: 'extraHeadcountStartMonth', group: G.equipe, label: 'Mês de entrada do novo headcount', value: ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][(s.extraHeadcountStartMonth ?? 1) - 1], source: 'Informada', editable: true, settingsKey: 'extraHeadcountStartMonth', impact: 'As contratações previstas só contribuem à capacidade e à distribuição das metas deste mês em diante. O churn mensal e a meta anual permanecem iguais.' },
+    { id: 'hiresByMonth', group: G.equipe, label: 'Calendário de contratações', value: monthlyHires(s).map((n, i) => `${['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][i]}: ${n}`).join(' · '), source: 'Informada', editable: true, settingsKey: 'hiresByMonth', impact: 'Permite várias contratações por mês, em meses diferentes ou nenhuma no ano. Cada entrada aumenta a equipe a partir daquele mês e redistribui as metas por sazonalidade × equipe disponível, sem mudar o churn mensal ou a meta anual.' },
     { id: 'scenario', group: G.cresc, label: 'Cenário de crescimento', value: ctx.scenarioPct > 0 ? `+${pct(ctx.scenarioPct)} a.m.` : 'Cadastrado', source: 'Informada', editable: true, impact: 'Simula metas mais rígidas no plano mensal e nas Metas; fica sem efeito enquanto o Top-down está aplicado.' },
     { id: 'baseline', group: G.cresc, label: 'Base de crescimento cadastrada', value: ctx.baselinePct == null ? '—' : `${pct(ctx.baselinePct)} a.m.`, source: 'Cadastro de Metas', editable: false, impact: 'Taxa mensal usada para gerar o plano mensal quando o Top-down não está aplicado.' },
     { id: 'avgChurn', group: G.hist, label: 'Churn MRR médio (3 últimos meses fechados)', value: money(ctx.avgChurn), source: 'Histórico', editable: false, impact: 'Sugestão para o Churn MRR mensal e churn do plano mensal gerado.' },
