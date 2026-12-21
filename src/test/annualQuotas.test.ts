@@ -71,7 +71,7 @@ describe('Redistribuição das quotas a cada contratação',()=>{
   expect(view[6].cells[2]).toMatchObject({available:true,value:null});
   const issues=quotaRedistributionIssues(view,hires);
   expect(issues.map(i=>i.month)).toEqual(months.slice(6));
-  expect(issues[0]).toMatchObject({missing:true,diff:0});
+  expect(issues[0]).toMatchObject({missing:true,diff:0,blocking:true});
  });
  it('duas entradas no mesmo mês e outra em outubro geram as etapas certas',()=>{
   const hires=hiresIn(7,7,10);
@@ -79,12 +79,14 @@ describe('Redistribuição das quotas a cada contratação',()=>{
   expect(hiringStages(hires)).toEqual([{from:1,to:6,extra:0},{from:7,to:9,extra:2},{from:10,to:12,extra:3}]);
   expect(hiringStages(hiresIn(1))).toEqual([{from:1,to:12,extra:1}]);
  });
- it('mês afetado só libera quando a soma com o novo vendedor bate com o alvo',()=>{
+ it('exceder o alvo só avisa; faltar para o alvo bloqueia',()=>{
   const hires=hiresIn(12);
   const over=annualQuotaView(rows,two,manual,{},'2027-01',3,{[quotaKey('2027-12','hire:1')]:'5000'},hires);
-  expect(quotaRedistributionIssues(over,hires)).toEqual([{month:'2027-12',diff:5000,missing:false}]);
-  const ok=annualQuotaView(rows,two,manual,{},'2027-01',3,{[quotaKey('2027-12','hire:1')]:'5000',[quotaKey('2027-12','a')]:'8000',[quotaKey('2027-12','b')]:'7000'},hires);
-  expect(quotaRedistributionIssues(ok,hires)).toEqual([]);
+  expect(quotaRedistributionIssues(over,hires)).toEqual([{month:'2027-12',diff:5000,missing:false,blocking:false}]);
+  const under=annualQuotaView(rows,two,manual,{},'2027-01',3,{[quotaKey('2027-12','hire:1')]:'5000',[quotaKey('2027-12','a')]:'4000',[quotaKey('2027-12','b')]:'7000'},hires);
+  expect(quotaRedistributionIssues(under,hires)).toEqual([{month:'2027-12',diff:-4000,missing:false,blocking:true}]);
+  const exact=annualQuotaView(rows,two,manual,{},'2027-01',3,{[quotaKey('2027-12','hire:1')]:'5000',[quotaKey('2027-12','a')]:'8000',[quotaKey('2027-12','b')]:'7000'},hires);
+  expect(quotaRedistributionIssues(exact,hires)).toEqual([]);
  });
  it('quota salva da contratação entra na soma; zero informado vale como preenchido',()=>{
   const hires=hiresIn(12);

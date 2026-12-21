@@ -48,15 +48,16 @@ export function annualQuotaView(rows: PlanRow[], sellers: SellerLite[], saved: Q
   });
 }
 export type QuotaMonthView = ReturnType<typeof annualQuotaView>[number];
-export interface RedistributionIssue { month: string; diff: number; missing: boolean }
-/** Do mês da primeira contratação em diante, cada novo vendedor precisa de quota e a soma deve bater com o alvo (tolerância de R$ 1). */
+/** blocking: falta para o alvo ou novo vendedor sem quota. Exceder o alvo só gera aviso. */
+export interface RedistributionIssue { month: string; diff: number; missing: boolean; blocking: boolean }
+/** Do mês da primeira contratação em diante, cada novo vendedor precisa de quota e a soma não pode ficar abaixo do alvo (tolerância de R$ 1); acima do alvo é permitido, com aviso. */
 export function quotaRedistributionIssues(view: QuotaMonthView[], hires: PlannedHire[]): RedistributionIssue[] {
   if (!hires.length) return [];
   const first = Math.min(...hires.map(h => h.month));
   return view.filter(v => Number(v.month.slice(5)) >= first && v.targetKnown).map(v => ({
     month: v.month, diff: v.total - v.target,
     missing: v.cells.some(c => c.isHire && c.available && (c.value == null || !Number.isFinite(c.value))),
-  })).filter(i => i.missing || Math.abs(i.diff) > 1);
+  })).filter(i => i.missing || Math.abs(i.diff) > 1).map(i => ({...i, blocking: i.missing || i.diff < -1}));
 }
 /** Sugestão: mantém a proporção atual entre os vendedores existentes e dá a cada contratação a média deles, somando o alvo do mês. */
 export function suggestRedistribution(view: QuotaMonthView[], stage: HiringStage, edits: Record<string, string> = {}) {
