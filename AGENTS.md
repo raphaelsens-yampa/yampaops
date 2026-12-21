@@ -11,7 +11,7 @@
 - Conversões por Área uses shared pure filter/date/contribution helpers and one paginated period dataset for cards, charts, details and exports, so every slice reconciles without adding full upsell subscription MRR to growth.
 - Audit AI model replacements preserve historical audit model identifiers; only current settings and selectable model references migrate, so past results remain traceable.
  
-- Sidebar subsections are declarative labels on navigation items, rendered after permission filtering so empty subsections stay hidden and collapsed navigation retains direct icons.
+- Sidebar subsections are declarative labels on navigation items, rendered after permission filtering so empty ones stay hidden.
 
 - Tactical Upsell is sourced from `tactical_customer_upsell_actual`, which compares each customer's total current and previous MRR so plan swaps cannot create artificial growth.- Pré-churn vem do card 221 do Metabase (`pre-churn-ingest` → `metas_pre_churn`, upsert por company+data_ref+tipo, cron diário); a base repete o cliente por dia, então a análise deduplica por cliente+tipo+data prevista de churn.
 - Planejamento de Campanhas prevê a partir dos realizados do Histórico de Campanhas (investimento líquido, conversão, MRR, LTV/CAC): Esperado = média, Otimista/Pessimista = quartis 75/25.
@@ -41,9 +41,10 @@
 
 - Operational scoreboard and report share `operationalPaidOperation` for paid-only growth; event IDs identify Vindi even when attribution comes from the price map, avoiding gateway mislabeling.
 - Commercial reports read `commercial_origin_plan_sales` and `commercial_origin_cohort_mrr`; the legacy sales RPC wraps the enriched one so origin classification and recovery eligibility stay centralized. Pure helpers in `commercialOriginReport.ts` reconcile sales, cohort and entry-plan distribution; plan retention uses the same uninterrupted cohort criterion.
-- Plan charts use `planFamilies.ts` for explicit aliases, billing suffixes and semantic colors; unmapped names remain separately identified, so aliases share distributions without guessing unknown plans.
-- Commercial cohort ARPA uses observed revenue divided by observed customer-months in the shared cohort helper, so different customer lifetimes are weighted consistently with LT/LTV.
+- Plan charts use `planFamilies.ts` for explicit aliases, billing suffixes and semantic colors; unmapped names stay separately identified instead of being guessed.
+- Commercial cohort ARPA = observed revenue ÷ observed customer-months in the shared cohort helper, weighting lifetimes consistently with LT/LTV.
 
-- Annual commercial planning keeps assumptions apart from official goals; pure tested top-down, origin allocation and capacity helpers conserve MRR, so simulations never overwrite monthly or official targets.
-- Commercial planning assumptions come from one pure catalog (`commercialAssumptions.ts`) and one page-level draft saved in the annual plan settings; Metas only shows a read-only plan × official goal comparison, so official goals are never written by the plan.
-- Planning monthly origin splits use `originSplitForMonth`; plan/seller goals derive from it (`planGoalDistribution.ts`), conserving month New MRR.
+- Annual commercial planning keeps assumptions apart from official goals; pure tested top-down, origin and capacity helpers conserve MRR and never overwrite official targets.
+- Commercial planning assumptions come from one pure catalog (`commercialAssumptions.ts`) and one page-level draft saved in the annual plan settings; Metas only compares plan × official goal read-only, never writing official goals.
+- Planning monthly origin splits use `originSplitForMonth`; plan/seller goals derive from it (`planGoalDistribution.ts`), conserving New MRR.
+- Planned-hire quotas live in annual plan settings (`hireQuotas`), not `commercial_plan_quotas`; `annualQuotas.ts` owns hire columns, stages and the save lock.

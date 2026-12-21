@@ -17,7 +17,7 @@ import { buildPlanMonths, growthPctForMonth, planWindow } from "@/lib/commercial
 import { averageFunnelKpis } from "@/lib/commercialPlan";
 import { PlanMrrBridge } from "@/components/planning/PlanMrrBridge";
 import { QuotasPanel } from "@/components/planning/QuotasPanel";
-import { enabledEfficiencySellers } from "@/lib/annualQuotas";
+import { enabledEfficiencySellers, plannedHires } from "@/lib/annualQuotas";
 import { BaseExpansionPanel } from "@/components/planning/BaseExpansionPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCommercialAnnualPlan } from "@/hooks/useCommercialAnnualPlan";
@@ -122,6 +122,13 @@ export default function CommercialPlanningPage() {
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível salvar as premissas.");
     }
+  }
+
+  const hires = useMemo(() => plannedHires(draft.settings), [draft.settings]);
+  async function saveHireQuotas(hireQuotas: Array<Array<number | null>>) {
+    const current = annual.query.data;
+    if (!canEdit || !current?.settings) throw new Error("Salve as premissas antes de informar quotas das contratações.");
+    await annual.save.mutateAsync({ target: current.target, settings: { ...(current.settings as AnnualSettings), hireQuotas } });
   }
 
   const [customPct, setCustomPct] = useState("");
@@ -251,6 +258,9 @@ export default function CommercialPlanningPage() {
               onSave={plan.saveQuotas}
               assumptionsDirty={!!edits}
               settings={draft.settings}
+              hires={hires}
+              hireQuotas={draft.settings.hireQuotas}
+              onSaveHireQuotas={saveHireQuotas}
               planMixSuggested={!edits && !Array.isArray(savedSettings?.planMixByMonth) && !!draft.settings.planMixByMonth}
               windowMonths={draft.settings.quotaWindowMonths}
               onWindowMonthsChange={(v) => patchDraft({ quotaWindowMonths: v })}

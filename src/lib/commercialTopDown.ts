@@ -24,6 +24,8 @@ export interface AnnualSettings {
   extraHeadcountStartMonth?: number;
   /** Quantidade de contratações em cada mês, janeiro a dezembro. Substitui os campos legados. */
   hiresByMonth?: number[];
+  /** Quotas das contratações previstas: uma linha por contratação (ordem de entrada) × 12 meses; null = não informada. */
+  hireQuotas?: Array<Array<number | null>>;
   /** Cobertura alvo do pipeline (1 = 100% da meta). */
   targetCoverage?: number;
   /** Meses de histórico usados no rateio de quotas. */
@@ -87,6 +89,7 @@ export function validateAnnual(target: number, s: Partial<AnnualSettings> | null
     if (!Number.isInteger(s.extraHeadcount ?? 0) || (s.extraHeadcount ?? 0) < 0) return 'Contratações previstas devem ser um número inteiro não negativo.';
     if (!Number.isInteger(s.extraHeadcountStartMonth ?? 1) || (s.extraHeadcountStartMonth ?? 1) < 1 || (s.extraHeadcountStartMonth ?? 1) > 12) return 'Informe um mês de entrada do headcount entre janeiro e dezembro.';
   }
+  if (s.hireQuotas !== undefined && (!Array.isArray(s.hireQuotas) || s.hireQuotas.some(row => !Array.isArray(row) || row.length !== 12 || row.some(v => v != null && (!Number.isFinite(v) || v < 0))))) return 'As quotas das contratações devem ser valores não negativos nos 12 meses.';
   if (monthlyHires(s).some(v => v > 0) && !annualDistributionWeights(s).some(v => v > 0)) return 'A sazonalidade deve incluir pelo menos um mês com equipe disponível.';
   if (s.fourBlueTicket != null && (!Number.isFinite(s.fourBlueTicket) || s.fourBlueTicket <= 0)) return 'Informe um ticket 4blue positivo ou deixe vazio.';
   if (s.targetCoverage != null && (!Number.isFinite(s.targetCoverage) || s.targetCoverage <= 0)) return 'A cobertura alvo do pipeline deve ser positiva.';
@@ -104,6 +107,11 @@ export function normalizeAnnual(s: Partial<AnnualSettings>): Partial<AnnualSetti
   if (!s || typeof s !== 'object' || Array.isArray(s)) return {};
   const normalized = {...s, ...(Array.isArray(s.shares) ? {shares:s.shares.length===5?[...s.shares,0]:s.shares}:{}), ...(s.startMrr!=null?{startMrr:roundMrr(s.startMrr)}:{}), ...(s.churnMrr!=null?{churnMrr:roundMrr(s.churnMrr)}:{}), ...(s.capacity!=null?{capacity:roundMrr(s.capacity)}:{})};
   for (const key of ['weights','shares','sellerIds','campaignByMonth','campaignMrrByMonth','planMixByMonth','planTickets'] as const) if (!Array.isArray(normalized[key])) delete normalized[key];
+  // Quotas de contratações que saíram do calendário são descartadas; antes do mês de entrada não há quota.
+  if (Array.isArray(normalized.hireQuotas)) {
+    const entries = monthlyHires(normalized).flatMap((n, i) => Array(Number.isInteger(n) && n > 0 ? n : 0).fill(i));
+    normalized.hireQuotas = entries.map((entry, h) => Array.from({length:12}, (_, m) => { const v = (normalized.hireQuotas as unknown[][])[h]?.[m]; return m >= entry && typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.round(v) : null; }));
+  } else delete normalized.hireQuotas;
   return normalized;
 }
 export function fourBlueQuantity(mrr: number, ticket: number | null | undefined): number | null {

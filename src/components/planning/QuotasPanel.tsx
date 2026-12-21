@@ -10,7 +10,8 @@ import type { PlanRow } from "@/lib/commercialPlan";
 import type { QuotaRow, SellerLite } from "@/hooks/useCommercialPlan";
 import { PlanGoalDistribution } from "./PlanGoalDistribution";
 import type { AnnualSettings } from "@/lib/commercialTopDown";
-import { annualQuotaView, bulkQuotaEdits, quotaKey } from "@/lib/annualQuotas";
+import { annualQuotaView, bulkQuotaEdits, hiringStages, quotaKey, quotaRedistributionIssues, suggestRedistribution, type PlannedHire } from "@/lib/annualQuotas";
+import { Badge } from "@/components/ui/badge";
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const labelMonth = (ym: string) => `${MONTHS[Number(ym.slice(5))-1]}/${ym.slice(2,4)}`;
@@ -31,9 +32,14 @@ interface Props {
   /** Premissas em tela (campanha por mês, mix e ticket de planos). */
   settings?: AnnualSettings;
   planMixSuggested?: boolean;
+  /** Contratações previstas nas Premissas (viram vendedores a partir do mês de entrada). */
+  hires?: PlannedHire[];
+  hireQuotas?: Array<Array<number | null>>;
+  planYear?: string;
+  onSaveHireQuotas?: (quotas: Array<Array<number | null>>) => Promise<void>;
 }
 
-export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, currentMonth, canEdit, onOpenMonth, onSave, windowMonths: sharedWindow, onWindowMonthsChange, assumptionsDirty = false, settings, planMixSuggested = false }: Props) {
+export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, currentMonth, canEdit, onOpenMonth, onSave, windowMonths: sharedWindow, onWindowMonthsChange, assumptionsDirty = false, settings, planMixSuggested = false, hires = [], hireQuotas, planYear = "2027", onSaveHireQuotas }: Props) {
   const [year, setYear] = useState(currentMonth.slice(0,4));
   const [localWindow, setLocalWindow] = useState(6);
   const windowMonths = sharedWindow ?? localWindow;
@@ -57,21 +63,34 @@ export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, curren
     const ym = `${year}-${String(i+1).padStart(2,'0')}`;
     return rows.find(r => r.yearMonth === ym) ?? {...rows[0], yearMonth:ym, newMrrTarget:null} as PlanRow;
   }), [year, rows]);
-  const view = useMemo(() => annualQuotaView(annualRows, sellers, savedQuotas, historyByMonth, currentMonth, windowMonths, edits), [annualRows, sellers, savedQuotas, historyByMonth, currentMonth, windowMonths, edits]);
+  const activeHires = useMemo(() => year === planYear ? hires : [], [year, planYear, hires]);
+  const view = useMemo(() => annualQuotaView(annualRows, sellers, savedQuotas, historyByMonth, currentMonth, windowMonths, edits, activeHires, hireQuotas), [annualRows, sellers, savedQuotas, historyByMonth, currentMonth, windowMonths, edits, activeHires, hireQuotas]);
+  const columns = useMemo(() => [...sellers, ...activeHires.map(h => ({id:h.id, name:h.name}))], [sellers, activeHires]);
+  const stages = hiringStages(activeHires).filter(s => s.extra > 0);
+  const issues = quotaRedistributionIssues(view, activeHires);
+  const pendingMonths = new Set(issues.map(i => i.month));
+  const stagePending = (from: number, to: number) => issues.some(i => Number(i.month.slice(5)) >= from && Number(i.month.slice(5)) <= to);
+  const assumptionsBlock = assumptionsDirty && activeHires.length > 0;
+  const isAvailable = (month: string, id: string) => view.find(v => v.month === month)?.cells.find(c => c.sellerId === id)?.available ?? false;
   const dirty = Object.keys(edits).length > 0;
   const invalid = Object.values(edits).some(v => v.trim() === '' || !Number.isFinite(Number(v)) || Number(v) < 0);
   const annualTotal = view.reduce((a,v) => a+v.total,0);
   const annualTarget = annualRows.some(r => r.newMrrTarget == null) ? null : view.reduce((a,v) => a+v.target,0);
   function applyBulk() {
     try {
-      setEdits(bulkQuotaEdits(edits, view.map(v => v.month), bulkSeller === 'all' ? sellers.map(s => s.id) : [bulkSeller], `${year}-${bulkFrom}`, `${year}-${bulkTo}`, bulkValue));
+      setEdits(bulkQuotaEdits(edits, view.map(v => v.month), bulkSeller === 'all' ? columns.map(s => s.id) : [bulkSeller], `${year}-${bulkFrom}`, `${year}-${bulkTo}`, bulkValue, isAvailable));
     } catch(e) { toast.error(e instanceof Error ? e.message : "Revise a edição em massa."); }
   }
   async function save() {
-    if (!canEdit || invalid || loading || loadError) return;
+    if (!canEdit || invalid || loading || loadError || issues.length || assumptionsBlock) return;
     setSaving(true);
     try {
-      const payload = view.flatMap(v => v.cells.filter(c => c.edited).map(c => ({year_month:`${v.month}-01`, seller_id:c.sellerId, quota_new_mrr:Math.round(c.value), weight:c.weight, is_manual:true})));
+      // Contratações ainda não são usuários: suas quotas ficam nas premissas do plano anual.
+      if (view.some(v => v.cells.some(c => c.isHire && c.edited))) {
+        if (!onSaveHireQuotas) throw new Error("Não foi possível salvar as quotas das contratações.");
+        await onSaveHireQuotas(activeHires.map(h => view.map(v => { const c = v.cells.find(x => x.sellerId === h.id); return c?.available && c.value != null ? Math.round(c.value) : null; })));
+      }
+      const payload = view.flatMap(v => v.cells.filter(c => c.edited && !c.isHire).map(c => ({year_month:`${v.month}-01`, seller_id:c.sellerId, quota_new_mrr:Math.round(c.value ?? 0), weight:c.weight, is_manual:true})));
       await onSave(payload);
       setEdits({});
       toast.success("Quotas salvas para todos os meses ajustados.");
@@ -80,7 +99,7 @@ export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, curren
   }
   const monthSelect = (value: string, change: (v:string)=>void, label: string) => <Select value={value} onValueChange={change}><SelectTrigger aria-label={label} className="w-28"><SelectValue/></SelectTrigger><SelectContent>{MONTHS.map((m,i) => <SelectItem key={m} value={String(i+1).padStart(2,'0')}>{m}</SelectItem>)}</SelectContent></Select>;
   return <div className="space-y-6">
-  {settings && <PlanGoalDistribution annualRows={annualRows} quotaView={view} settings={settings} sellers={sellers} year={year} mixSuggested={planMixSuggested} assumptionsDirty={assumptionsDirty} />}
+  {settings && <PlanGoalDistribution annualRows={annualRows} quotaView={view.map(v => ({month:v.month, total:v.total, cells:v.cells.filter(c => c.available).map(c => ({sellerId:c.sellerId, value:c.value ?? 0}))}))} settings={settings} sellers={columns} year={year} mixSuggested={planMixSuggested} assumptionsDirty={assumptionsDirty} />}
   <Card><CardContent className="pt-6 space-y-5">
     <div className="flex flex-wrap justify-between gap-3">
       <div><h3 className="font-heading font-semibold text-base">Quotas por vendedor · Ano inteiro</h3><p className="text-sm text-muted-foreground">Janeiro a dezembro, com ajustes individuais ou em massa. Valores em R$ de New MRR; as metas oficiais não são alteradas.</p></div>
@@ -94,22 +113,33 @@ export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, curren
     {canEdit && <div className="rounded-lg border bg-muted/30 p-3 space-y-3">
       <h4 className="font-semibold text-sm">Edição em massa</h4>
       <div className="flex flex-wrap gap-3 items-end">
-        <div><Label className="text-xs">Vendedor</Label><Select value={bulkSeller} onValueChange={setBulkSeller}><SelectTrigger aria-label="Vendedor da edição em massa" className="w-48"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">Todos os vendedores</SelectItem>{sellers.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>
+        <div><Label className="text-xs">Vendedor</Label><Select value={bulkSeller} onValueChange={setBulkSeller}><SelectTrigger aria-label="Vendedor da edição em massa" className="w-48"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="all">Todos os vendedores</SelectItem>{columns.map(s => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}</SelectContent></Select></div>
         <div><Label className="text-xs">De</Label>{monthSelect(bulkFrom,setBulkFrom,"Mês inicial da edição")}</div>
         <div><Label className="text-xs">Até</Label>{monthSelect(bulkTo,setBulkTo,"Mês final da edição")}</div>
         <div><Label htmlFor="bulk-quota" className="text-xs">Quota mensal (R$)</Label><Input id="bulk-quota" type="number" min="0" className="w-36" value={bulkValue} onChange={e=>setBulkValue(e.target.value)} /></div>
-        <Button variant="outline" onClick={applyBulk} disabled={saving || loading || !!loadError || !sellers.length}>Aplicar aos meses</Button>
-      </div><p className="text-xs text-muted-foreground">Substitui o valor nos meses escolhidos para o vendedor selecionado (ou todos). Não grava até clicar em Salvar quotas do ano.</p>
+        <Button variant="outline" onClick={applyBulk} disabled={saving || loading || !!loadError || !columns.length}>Aplicar aos meses</Button>
+      </div><p className="text-xs text-muted-foreground">Substitui o valor nos meses escolhidos para o vendedor selecionado (ou todos); contratações só recebem valor a partir do mês de entrada. Não grava até clicar em Salvar quotas do ano.</p>
     </div>}
-    <div className="overflow-x-auto"><Table aria-label="Quotas anuais por vendedor"><TableHeader><TableRow><TableHead>Mês</TableHead>{sellers.map(s=><TableHead key={s.id} className="text-right">{s.name}</TableHead>)}<TableHead className="text-right">Total distribuído</TableHead><TableHead className="text-right">Alvo do plano</TableHead><TableHead className="text-right">Diferença</TableHead></TableRow></TableHeader><TableBody>
-      {view.map((v,i) => <TableRow key={v.month}><TableCell className="font-medium whitespace-nowrap">{labelMonth(v.month)}</TableCell>{v.cells.map(c => {
-        const name = sellers.find(s=>s.id===c.sellerId)?.name;
-        return <TableCell key={c.sellerId} className="text-right"><div className="min-w-24">{canEdit ? <Input aria-label={`Quota de ${name} em ${labelMonth(v.month)}`} type="number" min="0" step="1" disabled={saving || loading || !!loadError} className={`h-8 text-right ${c.edited ? 'border-primary' : ''}`} value={edits[quotaKey(v.month,c.sellerId)] ?? String(c.value)} onChange={e=>setEdits(prev=>({...prev,[quotaKey(v.month,c.sellerId)]:e.target.value}))}/> : money(c.value)}<span className="text-[10px] text-muted-foreground">{c.edited ? 'ajuste não salvo' : c.isManual ? 'manual' : 'automático'} · Realizado: {money(c.realized)}</span></div></TableCell>;
+    {stages.length > 0 && <section aria-label="Redistribuição por contratação" className="rounded-lg border border-primary/30 p-3 space-y-3">
+      <div><h4 className="font-semibold text-sm">Redistribuição por contratação</h4><p className="text-xs text-muted-foreground">Cada contratação das Premissas entra como novo vendedor no mês informado. Daquele mês em diante, informe a quota de cada novo vendedor e ajuste as demais até a soma bater com o alvo do plano.</p></div>
+      <ul className="space-y-2">{stages.map(st => { const pending = stagePending(st.from, st.to); return <li key={st.from} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="flex flex-wrap items-center gap-2"><strong>{MONTHS[st.from-1]}{st.to > st.from ? `–${MONTHS[st.to-1]}` : ''}</strong><span className="text-muted-foreground">equipe atual + {st.extra} {st.extra === 1 ? 'contratação' : 'contratações'}</span><Badge variant={pending ? 'destructive' : 'outline'}>{pending ? 'Redistribuição pendente' : 'Redistribuída'}</Badge></span>
+        {canEdit && <Button size="sm" variant="outline" aria-label={`Sugerir redistribuição de ${MONTHS[st.from-1]} a ${MONTHS[st.to-1]}`} disabled={saving || loading || !!loadError} onClick={() => setEdits(prev => suggestRedistribution(view, st, prev))}>Sugerir redistribuição</Button>}
+      </li>; })}</ul>
+      <p className="text-xs text-muted-foreground">A sugestão mantém a proporção atual entre os vendedores existentes e dá a cada contratação a média deles. Nada é gravado até salvar.</p>
+    </section>}
+    <div className="overflow-x-auto"><Table aria-label="Quotas anuais por vendedor"><TableHeader><TableRow><TableHead>Mês</TableHead>{columns.map(s=><TableHead key={s.id} className="text-right">{s.name}</TableHead>)}<TableHead className="text-right">Total distribuído</TableHead><TableHead className="text-right">Alvo do plano</TableHead><TableHead className="text-right">Diferença</TableHead></TableRow></TableHeader><TableBody>
+      {view.map((v,i) => <TableRow key={v.month} className={pendingMonths.has(v.month) ? "bg-destructive/5" : ""}><TableCell className="font-medium whitespace-nowrap">{labelMonth(v.month)}{pendingMonths.has(v.month) && <span className="block text-[10px] text-destructive">redistribuir</span>}</TableCell>{v.cells.map(c => {
+        const name = columns.find(s=>s.id===c.sellerId)?.name;
+        if (!c.available) return <TableCell key={c.sellerId} className="text-right text-muted-foreground">—</TableCell>;
+        return <TableCell key={c.sellerId} className="text-right"><div className="min-w-24">{canEdit ? <Input aria-label={`Quota de ${name} em ${labelMonth(v.month)}`} type="number" min="0" step="1" disabled={saving || loading || !!loadError} className={`h-8 text-right ${c.edited ? 'border-primary' : ''}`} value={edits[quotaKey(v.month,c.sellerId)] ?? (c.value == null ? '' : String(c.value))} onChange={e=>setEdits(prev=>({...prev,[quotaKey(v.month,c.sellerId)]:e.target.value}))}/> : money(c.value)}<span className="text-[10px] text-muted-foreground">{c.isHire ? (c.edited ? 'ajuste não salvo' : c.value == null ? 'informe a quota' : 'contratação prevista') : `${c.edited ? 'ajuste não salvo' : c.isManual ? 'manual' : 'automático'} · Realizado: ${money(c.realized)}`}</span></div></TableCell>;
       })}<TableCell className="text-right tabular-nums">{money(v.total)}</TableCell><TableCell className="text-right tabular-nums">{money(annualRows[i].newMrrTarget)}</TableCell><TableCell className={`text-right tabular-nums ${annualRows[i].newMrrTarget != null && Math.abs(v.total-v.target)>1 ? 'text-destructive' : ''}`}>{annualRows[i].newMrrTarget == null ? '—' : money(v.total-v.target)}</TableCell></TableRow>)}
-      <TableRow className="font-semibold bg-muted/30"><TableCell>Total do ano</TableCell>{sellers.map(s=><TableCell key={s.id} className="text-right">{money(view.reduce((a,v)=>a+(v.cells.find(c=>c.sellerId===s.id)?.value||0),0))}</TableCell>)}<TableCell className="text-right">{money(annualTotal)}</TableCell><TableCell className="text-right">{money(annualTarget)}</TableCell><TableCell className="text-right">{annualTarget == null ? '—' : money(annualTotal-annualTarget)}</TableCell></TableRow>
+      <TableRow className="font-semibold bg-muted/30"><TableCell>Total do ano</TableCell>{columns.map(s=><TableCell key={s.id} className="text-right">{money(view.reduce((a,v)=>a+(v.cells.find(c=>c.sellerId===s.id)?.value||0),0))}</TableCell>)}<TableCell className="text-right">{money(annualTotal)}</TableCell><TableCell className="text-right">{money(annualTarget)}</TableCell><TableCell className="text-right">{annualTarget == null ? '—' : money(annualTotal-annualTarget)}</TableCell></TableRow>
     </TableBody></Table></div>
+    {issues.length > 0 && <p role="alert" className="text-destructive text-sm">Redistribua a meta antes de salvar: {issues.map(i => `${labelMonth(i.month)} (${i.missing ? 'novo vendedor sem quota' : i.diff < 0 ? `faltam ${money(-i.diff)}` : `sobram ${money(i.diff)}`})`).join(' · ')}.</p>}
+    {assumptionsBlock && <p role="alert" className="text-destructive text-sm">Salve as premissas antes de salvar as quotas: o calendário de contratações em tela ainda não foi gravado.</p>}
     {invalid && <p role="alert" className="text-destructive text-sm">Informe quotas válidas, não negativas. Campos vazios não são salvos.</p>}
-    {canEdit && <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={!dirty || saving} onClick={()=>setEdits({})}>Descartar ajustes</Button><Button disabled={!dirty || invalid || saving || loading || !!loadError} onClick={save}>{saving ? 'Salvando...' : 'Salvar quotas do ano'}</Button></div>}
+    {canEdit && <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={!dirty || saving} onClick={()=>setEdits({})}>Descartar ajustes</Button><Button disabled={!dirty || invalid || saving || loading || !!loadError || issues.length > 0 || assumptionsBlock} onClick={save}>{saving ? 'Salvando...' : 'Salvar quotas do ano'}</Button></div>}
     <p className="text-xs text-muted-foreground">Rateio automático usa o histórico anterior ao início do plano, na janela selecionada. Quotas manuais salvas permanecem; sem histórico, ajuste manualmente. Diferença = distribuído − alvo do plano. Descarte ou salve os ajustes antes de trocar de ano.</p>
   </CardContent></Card>
   </div>;
