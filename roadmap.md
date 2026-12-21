@@ -1,5 +1,11 @@
 # Roadmap
 
+## Ajustes do planejamento Geral (21/12/2026)
+- [x] MRR Geral obrigatório, disclaimer e arredondamento universal
+- [x] Origem 4blue no split com MRR e quantidade estimada
+- [x] Validar usuários explicitamente ativos no headcount
+- [x] 39 testes passaram; tela validou MRR Geral inteiro, .5 para cima, Origem 4blue/quantidade e exclusão de ex-colaboradores
+
 ## Planejamento Comercial 2027 (21/12/2026)
 - [x] Meta anual R$462 mil registrada separadamente das metas oficiais
 - [x] Top-down com base inicial explícita, churn, pesos mensais, prévia e persistência

@@ -3,9 +3,11 @@ import { operationalPaidOperation, type OperationalPaidConversion } from './oper
 import { isCampaignConversion, type CampaignContext } from './stripeConversions';
 import { isCrossSellPlan } from './crossSell';
 
-export const ORIGIN_LABELS = ['Novo · Campanha', 'Novo · Sem campanha', 'Recuperações', 'Upsell', 'Cross-sell'] as const;
+export const ORIGIN_LABELS = ['Novo · Campanha', 'Novo · Sem campanha', 'Recuperações', 'Upsell', 'Cross-sell', 'Origem 4blue'] as const;
 export interface AnnualSettings {
   enabled: boolean;
+  scope?: "general";
+  fourBlueTicket?: number | null;
   startMrr: number;
   churnMrr: number;
   weights: number[];
@@ -20,11 +22,22 @@ export function validateAnnual(target: number, s: AnnualSettings): string | null
   if (!Number.isFinite(s.startMrr) || s.startMrr <= 0 || target < s.startMrr) return 'A base inicial deve ser positiva e não superar a meta final.';
   if (!Number.isFinite(s.churnMrr) || s.churnMrr < 0) return 'Informe um Churn MRR mensal válido.';
   if (s.weights.length !== 12 || s.weights.some(v => !Number.isFinite(v) || v < 0) || !s.weights.some(v => v > 0)) return 'Informe 12 pesos de sazonalidade não negativos, com pelo menos um positivo.';
-  if (s.shares.length !== 5 || s.shares.some(v => !Number.isFinite(v) || v < 0) || Math.abs(s.shares.reduce((a,b)=>a+b,0)-100)>0.001) return 'A distribuição por origem deve somar 100%.';
+  if (s.shares.length !== 6 || s.shares.some(v => !Number.isFinite(v) || v < 0) || Math.abs(s.shares.reduce((a,b)=>a+b,0)-100)>0.001) return 'A distribuição por origem deve somar 100%.';
   if (s.capacity !== null && (!Number.isFinite(s.capacity) || s.capacity <= 0)) return 'A capacidade por vendedor deve ser positiva ou ficar vazia.';
   if (!Number.isFinite(s.rampPct) || s.rampPct <= 0 || s.rampPct > 100) return 'A produtividade deve ficar entre 1% e 100%.';
   if (!Number.isInteger(s.extraHeadcount ?? 0) || (s.extraHeadcount ?? 0) < 0) return 'Contratações previstas devem ser um número inteiro não negativo.';
+  if (s.fourBlueTicket != null && (!Number.isFinite(s.fourBlueTicket) || s.fourBlueTicket <= 0)) return 'Informe um ticket 4blue positivo ou deixe vazio.';
   return null;
+}
+export const roundMrr = (v: number) => Math.round(v);
+export function normalizeAnnual(s: Partial<AnnualSettings>): Partial<AnnualSettings> {
+  return {...s, ...(s.shares ? {shares:s.shares.length===5?[...s.shares,0]:s.shares}:{}), ...(s.startMrr!=null?{startMrr:roundMrr(s.startMrr)}:{}), ...(s.churnMrr!=null?{churnMrr:roundMrr(s.churnMrr)}:{}), ...(s.capacity!=null?{capacity:roundMrr(s.capacity)}:{})};
+}
+export function fourBlueQuantity(mrr: number, ticket: number | null | undefined): number | null {
+  return ticket != null && ticket > 0 ? Math.round(mrr/ticket) : null;
+}
+export function activePlanningSellers<T extends {user_id:string;is_active:boolean|null;full_name:string|null}>(profiles:T[], ids:Set<string>) {
+  return profiles.filter(p=>p.is_active===true && ids.has(p.user_id) && !/^4\s*blue$/i.test(p.full_name||''));
 }
 const cents = (v: number) => Math.round(v * 100);
 /** Largest remainder allocation conserves every cent, even with zero-weight months. */
@@ -61,8 +74,8 @@ export interface PlanningConversion extends OperationalPaidConversion {
   plan_name?: string | null; product_name?: string | null;
 }
 export function planningOrigin(row: PlanningConversion, ctx: CampaignContext): {index:number;value:number} | null {
-  if((row.origem_cliente||'').trim().toLowerCase()==='4blue' || row.customer_email?.trim().toLowerCase()==='lau.marcelly@gmail.com') return null;
+  if(row.customer_email?.trim().toLowerCase()==='lau.marcelly@gmail.com') return null;
   const op=operationalPaidOperation(row); if(!op) return null;
-  const index=isCrossSellPlan(row.plan_name || row.product_name)?4:op.type==='Upsell'?3:op.type==='Recuperado'?2:isCampaignConversion(row,ctx)?0:1;
+  const index=(row.origem_cliente||'').trim().toLowerCase()==='4blue'?5:isCrossSellPlan(row.plan_name || row.product_name)?4:op.type==='Upsell'?3:op.type==='Recuperado'?2:isCampaignConversion(row,ctx)?0:1;
   return {index,value:op.value};
 }

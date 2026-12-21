@@ -4,7 +4,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/hooks/useAuth";
 import { useGoalScenario } from "@/hooks/useGoalScenario";
 import {
@@ -32,8 +31,7 @@ export default function CommercialPlanningPage() {
   const { canView, canEdit: checkEdit } = useAuth();
   const canEdit = checkEdit("planejamento_comercial");
   const annual = useCommercialAnnualPlan(2027);
-  const [include4blue, setInclude4blue] = useState(false);
-  const plan = useCommercialPlan(include4blue);
+  const plan = useCommercialPlan(true);
   const sellerHistory = useSellerMonthHistory(plan.sellers);
   const { growthPct, setScenario, active: scenarioActive } = useGoalScenario();
 
@@ -51,10 +49,9 @@ export default function CommercialPlanningPage() {
 
   const windowMonths = useMemo(() => planWindow(), []);
   const annualSettings = annual.query.data?.settings as AnnualSettings | undefined;
-  const topDownActive = !!annualSettings?.enabled && !validateAnnual(annual.query.data!.target, annualSettings);
+  const topDownActive = !!annualSettings?.enabled && annualSettings.scope === "general" && !validateAnnual(annual.query.data!.target, annualSettings);
   const currentMonth = topDownActive ? "2027-01" : windowMonths[3] || windowMonths[0];
 
-  useEffect(() => { if (topDownActive) setInclude4blue(false); }, [topDownActive]);
 
   const funnelAvg = useMemo(() => averageFunnelKpis(funnel.kpis), [funnel.kpis]);
 
@@ -92,14 +89,10 @@ export default function CommercialPlanningPage() {
             <h1 className="font-heading font-bold text-xl md:text-2xl">Planejamento Comercial</h1>
             <p className="text-sm text-muted-foreground">
               Plano de MRR (12 meses), quotas por vendedor e cobertura de pipeline.
-              {lastRealizedLabel && ` Último MRR oficial${include4blue ? "" : " (sem 4blue)"}: ${lastRealizedLabel}.`}
+              {lastRealizedLabel && ` Último MRR oficial Geral: ${lastRealizedLabel}.`}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <label className="flex items-center gap-2 mr-3 text-xs text-muted-foreground">
-              <Switch checked={include4blue} onCheckedChange={setInclude4blue} disabled={topDownActive} />
-              Incluir 4blue
-            </label>
             <span className="text-xs text-muted-foreground mr-1">Cenário:</span>
             {SCENARIO_PRESETS.map((p) => (
               <Button
@@ -147,8 +140,7 @@ export default function CommercialPlanningPage() {
           <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">Carregando plano...</CardContent></Card>
         ) : (
           <>
-            {!include4blue && <CommercialTopDownPanel annual={annual} rows={rows} seed={decemberSeed} avgChurn={plan.avgChurn} sellers={plan.sellers} canEdit={canEdit} />}
-            {include4blue && <p className="text-sm text-muted-foreground">Desative Incluir 4blue para planejar a meta Yampa de 2027.</p>}
+            {<CommercialTopDownPanel annual={annual} rows={rows} seed={decemberSeed} avgChurn={plan.avgChurn} sellers={plan.sellers} canEdit={canEdit} />}
             <PlanMrrBridge
               rows={rows}
               loading={plan.loading}

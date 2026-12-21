@@ -1,6 +1,6 @@
 import { describe,expect,it } from 'vitest';
-import { allocateMoney,buildAnnualPlan,capacityForMonth,planningOrigin,validateAnnual,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
-const settings:AnnualSettings={enabled:true,startMrr:320000,churnMrr:18000,weights:Array(12).fill(1),shares:[30,30,20,10,10],sellerIds:['a','b'],capacity:10000,rampPct:100,extraHeadcount:0};
+import { allocateMoney,buildAnnualPlan,capacityForMonth,planningOrigin,roundMrr,normalizeAnnual,fourBlueQuantity,activePlanningSellers,validateAnnual,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
+const settings:AnnualSettings={enabled:true,startMrr:320000,churnMrr:18000,weights:Array(12).fill(1),shares:[30,30,20,10,10,0],sellerIds:['a','b'],capacity:10000,rampPct:100,extraHeadcount:0};
 const ctx={couponIds:new Set(['promo']),manualByEmail:new Map<string,boolean>()};
 const sale:PlanningConversion={customer_email:'cliente@teste.com',origem_cliente:'yampa',coupon_id:null,payment_status:'paid',conversion_type:'new',mrr:300,mrr_net:279};
 describe('Planejamento Top-down 2027',()=>{
@@ -30,9 +30,9 @@ describe('Planejamento Top-down 2027',()=>{
     expect(capacityForMonth(25000,2,null,100).required).toBeNull();
   });
 });
-describe('mix comercial pago sem 4blue',()=>{
-  it('exclui 4blue, conta interna e pagamentos não confirmados',()=>{
-    expect(planningOrigin({...sale,origem_cliente:'4blue'},ctx)).toBeNull();
+describe('mix comercial Geral',()=>{
+  it('inclui 4blue separadamente, exclui conta interna e pagamentos não confirmados',()=>{
+    expect(planningOrigin({...sale,origem_cliente:'4blue',coupon_id:'promo'},ctx)).toEqual({index:5,value:279});
     expect(planningOrigin({...sale,customer_email:'lau.marcelly@gmail.com'},ctx)).toBeNull();
     expect(planningOrigin({...sale,payment_status:'pending'},ctx)).toBeNull();
   });
@@ -51,4 +51,21 @@ describe('mix comercial pago sem 4blue',()=>{
     expect(planningOrigin({...sale,plan_name:'Time Financeiro'},ctx)?.index).toBe(1);
     expect(planningOrigin({...sale,conversion_type:'renewal'},ctx)).toBeNull();
   });
+});
+
+describe('Geral, arredondamento e headcount',()=>{
+ it('arredonda MRR pela regra universal e adapta split anterior',()=>{
+  expect(roundMrr(320000.5)).toBe(320001);expect(roundMrr(320000.49)).toBe(320000);
+  expect(normalizeAnnual({startMrr:320000.55555,shares:[30,30,20,10,10]}).shares).toEqual([30,30,20,10,10,0]);
+  expect(normalizeAnnual({startMrr:320000.55555}).startMrr).toBe(320001);
+  expect(normalizeAnnual({})).toEqual({});
+ });
+ it('inclui 4blue no total sem duplicar e estima quantidade inteira',()=>{
+  const split=allocateMoney(1000,[20,20,20,10,10,20]);expect(split[5]).toBe(200);expect(split.reduce((a,b)=>a+b,0)).toBe(1000);
+  expect(fourBlueQuantity(162.5,65)).toBe(3);expect(fourBlueQuantity(100,null)).toBeNull();
+ });
+ it('não conta ex-colaborador, perfil sem atividade confirmada ou conta de canal',()=>{
+  const profiles=[{user_id:'a',full_name:'Ativo',is_active:true},{user_id:'b',full_name:'Ex-colaborador',is_active:false},{user_id:'c',full_name:'Indefinido',is_active:null},{user_id:'d',full_name:'4blue',is_active:true}];
+  expect(activePlanningSellers(profiles,new Set(['a','b','c','d'])).map(p=>p.user_id)).toEqual(['a']);
+ });
 });

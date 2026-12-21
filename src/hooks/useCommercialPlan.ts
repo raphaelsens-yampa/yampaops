@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { activePlanningSellers } from "@/lib/commercialTopDown";
 import { fetchAllPaged } from "@/lib/supabasePaged";
 import { useGrowthBaselines } from "@/hooks/useGrowthBaselines";
 import {
@@ -62,7 +63,7 @@ function toNum(v: unknown): number | null {
  * (metabase_monthly_agg), base de crescimento, cadastro do plano, quotas e
  * taxas de conversão dos Funis CRM.
  */
-export function useCommercialPlan(include4blue = false) {
+export function useCommercialPlan(include4blue = true) {
   const [loading, setLoading] = useState(true);
   const [rawRealized, setRawRealized] = useState<RawMonth[]>([]);
   const [fourBlue, setFourBlue] = useState<Map<string, FourBlueMonth>>(new Map());
@@ -106,7 +107,7 @@ export function useCommercialPlan(include4blue = false) {
       ),
       supabase.from("commercial_plan_months").select("*").order("year_month"),
       supabase.from("user_roles").select("user_id, role"),
-      supabase.from("profiles").select("user_id, full_name, is_active"),
+      supabase.from("profiles").select("user_id, full_name, is_active").eq("is_active", true),
     ]);
 
     // Realizado oficial bruto por mês (todas as origens).
@@ -171,10 +172,10 @@ export function useCommercialPlan(include4blue = false) {
       ...((rolesRes.data as any[]) || []).filter((r) => r.role === "seller").map((r) => r.user_id),
       ...historySellers,
     ]);
-    const sellerList = ((profRes.data as any[]) || [])
+    const sellerList = activePlanningSellers((profRes.data as any[]) || [], sellerIds)
       // Inativos (ex.: saíram da empresa) ficam fora: a fatia histórica deles
       // é redistribuída proporcionalmente entre os vendedores ativos.
-      .filter((p) => sellerIds.has(p.user_id) && p.is_active !== false)
+      
       .map((p) => ({ id: p.user_id, name: p.full_name || p.user_id }))
       .sort((a, b) => a.name.localeCompare(b.name));
     setAllSellers(sellerList);
