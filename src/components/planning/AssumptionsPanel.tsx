@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { monthlyHires, roundMrr, type AnnualSettings } from "@/lib/commercialTopDown";
+import { monthlyHires, roundMrr, suggestedCampaignMrr, type AnnualSettings } from "@/lib/commercialTopDown";
 import { HiringCalendar } from './HiringCalendar';
 import { CampaignCalendar, CampaignMrrBulk } from './CampaignCalendar';
 import { PlanMixEditor } from './PlanMixEditor';
@@ -56,6 +56,7 @@ export function AssumptionsPanel(props: Props) {
     for (const item of items) map.set(item.group, [...(map.get(item.group) || []), item]);
     return Array.from(map.entries());
   }, [items]);
+  const campaignSuggested = useMemo(() => suggestedCampaignMrr(2027, draft.target, draft.settings), [draft]);
   const sharesSum = (s.shares || []).reduce((a, b) => a + (Number.isFinite(b) ? b : 0), 0);
 
   const num = (label: string, value: number | null | undefined, onChange: (v: number) => void, opts: { money?: boolean; width?: string } = {}) => (
@@ -106,7 +107,7 @@ export function AssumptionsPanel(props: Props) {
       case "capacity": return num(item.label, s.capacity, (v) => onPatch({ capacity: Number.isNaN(v) ? null : v }), { money: true });
       case "rampPct": return num(item.label, s.rampPct, (v) => onPatch({ rampPct: v }));
       case "hiresByMonth": return <HiringCalendar value={monthlyHires(s)} onChange={v => onPatch({ hiresByMonth: v })} />;
-      case "campaignByMonth": return <CampaignCalendar on={s.campaignByMonth} mrr={s.campaignMrrByMonth} onChange={onPatch} />;
+      case "campaignByMonth": return <CampaignCalendar on={s.campaignByMonth} mrr={s.campaignMrrByMonth} onChange={onPatch} suggested={campaignSuggested} />;
       case "campaignMrrByMonth": return <CampaignMrrBulk on={s.campaignByMonth} mrr={s.campaignMrrByMonth} onChange={onPatch} />;
       case "planMixByMonth": return <PlanMixEditor value={s.planMixByMonth} history={props.historyPlanMix} onChange={(v) => onPatch({ planMixByMonth: v })} />;
       case "planTickets":

@@ -137,6 +137,15 @@ export function monthlyOriginSplit(newMrr: number, shares: number[], campaignOn 
   split[0] = cents(campaign) / 100;
   return split;
 }
+/** MRR de campanha que o percentual do split daria em cada mês, ao lado do New MRR do mês; null com premissas inválidas. */
+export function suggestedCampaignMrr(year: number, target: number, s: AnnualSettings): Array<{ campaign: number; newMrr: number }> | null {
+  try {
+    return buildAnnualPlan(year, target, { ...s, campaignByMonth: undefined, campaignMrrByMonth: undefined })
+      .map((r) => ({ campaign: roundMrr(allocateMoney(r.newMrrTarget || 0, s.shares)[0]), newMrr: r.newMrrTarget || 0 }));
+  } catch {
+    return null;
+  }
+}
 /** Split do mês (0 = janeiro) com a campanha cadastrada nas premissas. */
 export function originSplitForMonth(s: Partial<AnnualSettings>, monthIndex: number, newMrr: number): number[] {
   return monthlyOriginSplit(newMrr, s.shares ?? [], s.campaignByMonth?.[monthIndex] ?? true, s.campaignMrrByMonth?.[monthIndex] ?? null);

@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { monthlyOriginSplit,originSplitForMonth,allocateMoney,buildAnnualPlan,capacityForMonth,headcountForMonth,monthlyHires,planningOrigin,roundMrr,normalizeAnnual,fourBlueQuantity,activePlanningSellers,validateAnnual,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
+import { suggestedCampaignMrr,monthlyOriginSplit,originSplitForMonth,allocateMoney,buildAnnualPlan,capacityForMonth,headcountForMonth,monthlyHires,planningOrigin,roundMrr,normalizeAnnual,fourBlueQuantity,activePlanningSellers,validateAnnual,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
 const settings:AnnualSettings={enabled:true,startMrr:320000,churnMrr:18000,weights:Array(12).fill(1),shares:[30,30,20,10,10,0],sellerIds:['a','b'],capacity:10000,rampPct:100,extraHeadcount:0};
 const ctx={couponIds:new Set(['promo']),manualByEmail:new Map<string,boolean>()};
 const sale:PlanningConversion={customer_email:'cliente@teste.com',origem_cliente:'yampa',coupon_id:null,payment_status:'paid',conversion_type:'new',mrr:300,mrr_net:279};
@@ -170,6 +170,17 @@ describe('campanha no mês',()=>{
     expect(validateAnnual(462000,{...base,campaignMrrByMonth:Array(12).fill(-1)})).not.toBeNull();
     expect(validateAnnual(462000,{...base,shares:[100,0,0,0,0,0],campaignByMonth:Array(12).fill(false)})).toContain('janeiro');
     expect(validateAnnual(462000,{...base,campaignByMonth:Array(12).fill(false)})).toBeNull();
+  });
+  it('campo de campanha parte do valor calculado pelo split e o valor informado recalcula o split do mês',()=>{
+    const suggested=suggestedCampaignMrr(2027,462000,base)!;
+    const rows=buildAnnualPlan(2027,462000,base);
+    expect(suggested[0]).toEqual({campaign:roundMrr(rows[0].newMrrTarget!*0.3),newMrr:rows[0].newMrrTarget});
+    const mrr=Array(12).fill(null);mrr[0]=2000;
+    const split=originSplitForMonth({...base,campaignMrrByMonth:mrr},0,rows[0].newMrrTarget!);
+    expect(split[0]).toBe(2000);expect(total(split)).toBe(rows[0].newMrrTarget);
+    expect(suggestedCampaignMrr(2027,462000,{...base,campaignMrrByMonth:Array(12).fill(99999999)})).not.toBeNull();
+    expect(suggestedCampaignMrr(2027,100,base)).toBeNull();
+    expect(validateAnnual(462000,{...base,campaignMrrByMonth:mrr.map((v,i)=>i===1?NaN:v)})).not.toBeNull();
   });
   it('mix de planos precisa de 12 meses somando 100% e tickets positivos',()=>{
     const mix=Array.from({length:12},()=>[20,40,10,10,20]);
