@@ -98,6 +98,13 @@ export function AssumptionsPanel(props: Props) {
       case "capacity": return num(item.label, s.capacity, (v) => onPatch({ capacity: Number.isNaN(v) ? null : v }), { money: true });
       case "rampPct": return num(item.label, s.rampPct, (v) => onPatch({ rampPct: v }));
       case "extraHeadcount": return num(item.label, s.extraHeadcount || 0, (v) => onPatch({ extraHeadcount: v }));
+      case "extraHeadcountStartMonth":
+        return (
+          <Select value={String(s.extraHeadcountStartMonth ?? 1)} onValueChange={(v) => onPatch({ extraHeadcountStartMonth: Number(v) })}>
+            <SelectTrigger aria-label={item.label} className="h-8 w-40"><SelectValue /></SelectTrigger>
+            <SelectContent>{["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"].map((m, i) => <SelectItem key={m} value={String(i + 1)}>{m}</SelectItem>)}</SelectContent>
+          </Select>
+        );
       case "scenario":
         return (
           <div className="flex flex-wrap gap-1.5">

@@ -20,6 +20,8 @@ export interface AnnualSettings {
   capacity: number | null;
   rampPct: number;
   extraHeadcount?: number;
+  /** Primeiro mês (1–12) em que as contratações previstas ficam disponíveis. */
+  extraHeadcountStartMonth?: number;
   /** Cobertura alvo do pipeline (1 = 100% da meta). */
   targetCoverage?: number;
   /** Meses de histórico usados no rateio de quotas. */
@@ -38,6 +40,8 @@ export function validateAnnual(target: number, s: Partial<AnnualSettings> | null
   if (s.capacity !== null && (!Number.isFinite(s.capacity) || s.capacity <= 0)) return 'A capacidade por vendedor deve ser positiva ou ficar vazia.';
   if (!Number.isFinite(s.rampPct) || s.rampPct <= 0 || s.rampPct > 100) return 'A produtividade deve ficar entre 1% e 100%.';
   if (!Number.isInteger(s.extraHeadcount ?? 0) || (s.extraHeadcount ?? 0) < 0) return 'Contratações previstas devem ser um número inteiro não negativo.';
+  if (!Number.isInteger(s.extraHeadcountStartMonth ?? 1) || (s.extraHeadcountStartMonth ?? 1) < 1 || (s.extraHeadcountStartMonth ?? 1) > 12) return 'Informe um mês de entrada do headcount entre janeiro e dezembro.';
+  if ((s.extraHeadcount ?? 0) > 0 && !annualDistributionWeights(s).some(v => v > 0)) return 'A sazonalidade deve incluir pelo menos um mês com equipe disponível.';
   if (s.fourBlueTicket != null && (!Number.isFinite(s.fourBlueTicket) || s.fourBlueTicket <= 0)) return 'Informe um ticket 4blue positivo ou deixe vazio.';
   if (s.targetCoverage != null && (!Number.isFinite(s.targetCoverage) || s.targetCoverage <= 0)) return 'A cobertura alvo do pipeline deve ser positiva.';
   if (s.quotaWindowMonths != null && (!Number.isInteger(s.quotaWindowMonths) || s.quotaWindowMonths < 1 || s.quotaWindowMonths > 24)) return 'A janela de histórico das quotas deve ficar entre 1 e 24 meses.';
@@ -71,7 +75,7 @@ export function allocateMoney(total: number, weights: number[]): number[] {
 }
 export function buildAnnualPlan(year: number, target: number, s: AnnualSettings): PlanRow[] {
   const error = validateAnnual(target,s); if(error) throw new Error(error);
-  const net = allocateMoney(target-s.startMrr,s.weights);
+  const net = allocateMoney(target-s.startMrr,annualDistributionWeights(s));
   let start = cents(s.startMrr)/100;
   return net.map((gain,i)=>{
     const end=(cents(start)+cents(gain))/100;
@@ -80,6 +84,14 @@ export function buildAnnualPlan(year: number, target: number, s: AnnualSettings)
     const row: PlanRow={yearMonth:`${year}-${String(i+1).padStart(2,'0')}`,growthPct:gain/start*100,newMrrTarget:newMrr,churnMrrTarget:cents(s.churnMrr)/100,netMrrTarget:gain,mrrStart:start,mrrEnd:end,upsellTarget:split[3],ativosStart:null,ativosTarget:null,dealsTarget:null,source:'generated',realized:null};
     start=end; return row;
   });
+}
+/** Mantém o comportamento anterior de planos sem data de contratação (janeiro). */
+export function headcountForMonth(s: Partial<AnnualSettings>, month: number, activeCount = s.sellerIds?.length ?? 0): number {
+  return activeCount + (month >= (s.extraHeadcountStartMonth ?? 1) ? s.extraHeadcount ?? 0 : 0);
+}
+/** Sazonalidade × equipe disponível; sem contratações, conserva os pesos originais. */
+export function annualDistributionWeights(s: Partial<AnnualSettings>): number[] {
+  return (s.weights ?? []).map((weight, i) => weight * ((s.extraHeadcount ?? 0) > 0 ? headcountForMonth(s, i + 1) : 1));
 }
 export function capacityForMonth(target: number, headcount: number, capacity: number | null, rampPct: number) {
   if(capacity == null || capacity <= 0) return {available:null,coverage:null,required:null,gap:null};

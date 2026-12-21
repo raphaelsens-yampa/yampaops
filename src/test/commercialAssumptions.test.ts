@@ -24,6 +24,7 @@ describe('Premissas do Planejamento Comercial', () => {
     const draft = defaultAnnualDraft({ savedTarget: 462000, saved: settings, seed: 333433, avgChurn: 20000, sellerIds: ['a', 'b', 'c'] });
     expect(draft.settings.targetCoverage).toBe(1);
     expect(draft.settings.quotaWindowMonths).toBe(6);
+    expect(draft.settings.extraHeadcountStartMonth).toBe(1);
     expect(draft.settings.expansion).toMatchObject({ origin: 'todas', scenario: 'realista', rampMonths: 6 });
     expect(draft.settings.expansion!.tracks!.length).toBeGreaterThan(0);
     expect(draft.settings.startMrr).toBe(320000);
@@ -51,6 +52,15 @@ describe('Premissas do Planejamento Comercial', () => {
     expect(effect).toEqual({ issue: null, mrrEnd: 462000, newMrrYear: 358000, newMrrMonthlyAvg: 29833, requiredSellers: 3 });
     expect(assumptionEffect({ target: 462000, settings: { ...settings, capacity: null } }).requiredSellers).toBeNull();
     expect(assumptionEffect({ target: 300000, settings }).issue).not.toBeNull();
+  });
+  it('o mês de contratação altera o rateio e a comparação mensal, preservando dezembro', () => {
+    const jan = {...settings,extraHeadcount:2,extraHeadcountStartMonth:1};
+    const jul = {...jan,extraHeadcountStartMonth:7};
+    const rows = buildAnnualPlan(2027,462000,jul);
+    const comparison = compareWithGoals(rows,officialMonthlyGoals([],2027));
+    expect(comparison[0].metrics.newMrr.plan).toBeLessThan(compareWithGoals(buildAnnualPlan(2027,462000,jan),officialMonthlyGoals([],2027))[0].metrics.newMrr.plan!);
+    expect(comparison[11].metrics.mrrEnd.plan).toBe(462000);
+    expect(assumptionEffect({target:462000,settings:jul}).newMrrYear).toBe(358000);
   });
 
   it('compara plano e meta oficial: meta ausente fica sem diferença', () => {

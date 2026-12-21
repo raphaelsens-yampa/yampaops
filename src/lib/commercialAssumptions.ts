@@ -6,7 +6,7 @@
 import type { PlanRow } from './commercialPlan';
 import { DEFAULT_TRACKS, SCENARIOS, type ExpansionTrack } from './baseExpansion';
 import {
-  ORIGIN_LABELS, buildAnnualPlan, capacityForMonth, roundMrr, validateAnnual,
+  ORIGIN_LABELS, buildAnnualPlan, capacityForMonth, headcountForMonth, roundMrr, validateAnnual,
   type AnnualSettings, type ExpansionAssumptions,
 } from './commercialTopDown';
 
@@ -47,6 +47,7 @@ export function defaultAnnualDraft(input: {
       capacity: null,
       rampPct: 100,
       extraHeadcount: 0,
+      extraHeadcountStartMonth: 1,
       targetCoverage: ASSUMPTION_DEFAULTS.targetCoverage,
       quotaWindowMonths: ASSUMPTION_DEFAULTS.quotaWindowMonths,
       ...saved,
@@ -75,8 +76,7 @@ export function assumptionEffect(draft: AnnualDraft, year = 2027): AssumptionEff
   if (issue) return { issue, mrrEnd: null, newMrrYear: null, newMrrMonthlyAvg: null, requiredSellers: null };
   const rows = buildAnnualPlan(year, draft.target, draft.settings);
   const newMrrYear = rows.reduce((a, r) => a + (r.newMrrTarget || 0), 0);
-  const headcount = draft.settings.sellerIds.length + (draft.settings.extraHeadcount || 0);
-  const required = rows.map((r) => capacityForMonth(r.newMrrTarget || 0, headcount, draft.settings.capacity, draft.settings.rampPct).required);
+  const required = rows.map((r, i) => capacityForMonth(r.newMrrTarget || 0, headcountForMonth(draft.settings, i + 1), draft.settings.capacity, draft.settings.rampPct).required);
   return {
     issue: null,
     mrrEnd: roundMrr(rows[11].mrrEnd || 0),
@@ -103,7 +103,7 @@ export interface AssumptionItem {
 /** Campos salvos que precisam aparecer na aba Premissas. */
 export const ASSUMPTION_SETTING_KEYS: Array<keyof AnnualSettings | 'target'> = [
   'target', 'startMrr', 'churnMrr', 'weights', 'shares', 'fourBlueTicket', 'sellerIds', 'capacity',
-  'rampPct', 'extraHeadcount', 'targetCoverage', 'quotaWindowMonths', 'funnelId', 'expansion',
+  'rampPct', 'extraHeadcount', 'extraHeadcountStartMonth', 'targetCoverage', 'quotaWindowMonths', 'funnelId', 'expansion',
 ];
 
 const money = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '—' : `R$ ${roundMrr(v).toLocaleString('pt-BR')}`);
@@ -141,13 +141,14 @@ export function buildAssumptionCatalog(ctx: AssumptionContext): AssumptionItem[]
     { id: 'target', group: G.meta, label: `Meta de MRR em 31/12/${year}`, value: money(draft.target), source: 'Informada', editable: true, settingsKey: 'target', impact: 'Ponto de chegada do plano: define o crescimento líquido do ano e o New MRR necessário.' },
     { id: 'startMrr', group: G.meta, label: `MRR inicial em 01/01/${year}`, value: money(s.startMrr), source: 'Informada', editable: true, settingsKey: 'startMrr', impact: 'Ponto de partida: quanto menor a base, maior o crescimento líquido a distribuir.' },
     { id: 'churnMrr', group: G.meta, label: 'Churn MRR mensal previsto', value: money(s.churnMrr), source: 'Informada', editable: true, settingsKey: 'churnMrr', impact: 'Somado ao crescimento líquido de cada mês para chegar ao New MRR necessário.' },
-    { id: 'weights', group: G.saz, label: 'Pesos mensais do crescimento líquido', value: (s.weights || []).join(' · '), source: 'Informada', editable: true, settingsKey: 'weights', impact: 'Distribui o crescimento líquido entre os meses: peso 2 recebe o dobro, peso 0 cobre só o churn.' },
+    { id: 'weights', group: G.saz, label: 'Pesos mensais do crescimento líquido', value: (s.weights || []).join(' · '), source: 'Informada', editable: true, settingsKey: 'weights', impact: 'Distribui o crescimento líquido por sazonalidade × equipe disponível. Com a mesma equipe, peso 2 recebe o dobro; peso 0 cobre só o churn.' },
     ...ORIGIN_LABELS.map((label, i): AssumptionItem => ({ id: `share_${i}`, group: G.split, label, value: pct(s.shares?.[i]), source: 'Informada', editable: true, settingsKey: 'shares', impact: i === 3 ? 'Parte do New MRR vinda de upsell; alimenta a meta de Upsell do plano.' : 'Parte do New MRR de cada mês atribuída a esta origem.' })),
     { id: 'fourBlueTicket', group: G.split, label: 'Ticket médio Origem 4blue', value: money(s.fourBlueTicket), source: 'Informada', editable: true, settingsKey: 'fourBlueTicket', impact: 'Converte o MRR da Origem 4blue em quantidade estimada de clientes.' },
     { id: 'sellerIds', group: G.equipe, label: 'Vendedores ativos considerados', value: `${s.sellerIds.length} de ${ctx.activeSellerCount}`, source: 'Informada', editable: true, settingsKey: 'sellerIds', impact: 'Headcount usado na capacidade; só entram usuários com cadastro ativo.' },
     { id: 'capacity', group: G.equipe, label: 'New MRR por vendedor/mês', value: money(s.capacity), source: 'Informada', editable: true, settingsKey: 'capacity', impact: 'Capacidade da equipe, cobertura da meta e equipe necessária. Vazio = sem cálculo.' },
     { id: 'rampPct', group: G.equipe, label: 'Produtividade / rampa', value: pct(s.rampPct, 0), source: 'Informada', editable: true, settingsKey: 'rampPct', impact: 'Reduz a capacidade efetiva de cada vendedor (rampa ou ociosidade).' },
-    { id: 'extraHeadcount', group: G.equipe, label: 'Contratações previstas', value: String(s.extraHeadcount || 0), source: 'Informada', editable: true, settingsKey: 'extraHeadcount', impact: 'Soma ao headcount desde janeiro no cálculo de capacidade.' },
+    { id: 'extraHeadcount', group: G.equipe, label: 'Contratações previstas', value: String(s.extraHeadcount || 0), source: 'Informada', editable: true, settingsKey: 'extraHeadcount', impact: 'Soma à equipe a partir do mês de entrada; ajusta capacidade e rateio mensal sem mudar a meta anual.' },
+    { id: 'extraHeadcountStartMonth', group: G.equipe, label: 'Mês de entrada do novo headcount', value: ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][(s.extraHeadcountStartMonth ?? 1) - 1], source: 'Informada', editable: true, settingsKey: 'extraHeadcountStartMonth', impact: 'As contratações previstas só contribuem à capacidade e à distribuição das metas deste mês em diante. O churn mensal e a meta anual permanecem iguais.' },
     { id: 'scenario', group: G.cresc, label: 'Cenário de crescimento', value: ctx.scenarioPct > 0 ? `+${pct(ctx.scenarioPct)} a.m.` : 'Cadastrado', source: 'Informada', editable: true, impact: 'Simula metas mais rígidas no plano mensal e nas Metas; fica sem efeito enquanto o Top-down está aplicado.' },
     { id: 'baseline', group: G.cresc, label: 'Base de crescimento cadastrada', value: ctx.baselinePct == null ? '—' : `${pct(ctx.baselinePct)} a.m.`, source: 'Cadastro de Metas', editable: false, impact: 'Taxa mensal usada para gerar o plano mensal quando o Top-down não está aplicado.' },
     { id: 'avgChurn', group: G.hist, label: 'Churn MRR médio (3 últimos meses fechados)', value: money(ctx.avgChurn), source: 'Histórico', editable: false, impact: 'Sugestão para o Churn MRR mensal e churn do plano mensal gerado.' },
