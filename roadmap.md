@@ -1,5 +1,11 @@
 # Roadmap
 
+## Aba Premissas e comparação nas Metas (21/12/2026)
+- [x] Aba Premissas com 9 grupos, fonte, impacto, efeito imediato, salvar/descartar
+- [x] Cobertura alvo, janela de quotas, funil e Potencial da Base guardados junto das premissas
+- [x] Bloco "Plano Comercial simulado × Meta oficial" nas Metas Estratégicas, somente leitura
+- [x] Testes e tela validados (gravação interceptada; premissas reais intactas)
+
 ## Ajustes do planejamento Geral (21/12/2026)
 - [x] MRR Geral obrigatório, disclaimer e arredondamento universal
 - [x] Origem 4blue no split com MRR e quantidade estimada

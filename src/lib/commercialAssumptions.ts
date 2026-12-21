@@ -1,0 +1,228 @@
+/**
+ * Premissas do Planejamento Comercial: catálogo (o que o sistema usa, de onde
+ * vem e o que afeta), rascunho padrão, efeito imediato e comparação do plano
+ * simulado com as metas oficiais. Tudo puro para ser testado sem banco.
+ */
+import type { PlanRow } from './commercialPlan';
+import { DEFAULT_TRACKS, SCENARIOS, type ExpansionTrack } from './baseExpansion';
+import {
+  ORIGIN_LABELS, buildAnnualPlan, capacityForMonth, roundMrr, validateAnnual,
+  type AnnualSettings, type ExpansionAssumptions,
+} from './commercialTopDown';
+
+export const ASSUMPTION_DEFAULTS = { targetCoverage: 1, quotaWindowMonths: 6, rampMonths: 6 } as const;
+const ORIGINS = ['todas', 'yampa', '4blue'] as const;
+
+/** Completa as premissas do Potencial da Base com os padrões atuais do painel. */
+export function resolveExpansion(e: ExpansionAssumptions | null | undefined): Required<ExpansionAssumptions> {
+  return {
+    origin: e && ORIGINS.includes(e.origin as never) ? e.origin! : 'todas',
+    scenario: e && SCENARIOS.includes(e.scenario as never) ? e.scenario! : 'realista',
+    rampMonths: e && Number.isInteger(e.rampMonths) && e.rampMonths! > 0 ? e.rampMonths! : ASSUMPTION_DEFAULTS.rampMonths,
+    tracks: e && Array.isArray(e.tracks) ? (e.tracks as ExpansionTrack[]) : DEFAULT_TRACKS,
+  };
+}
+
+export interface AnnualDraft { target: number; settings: AnnualSettings }
+
+/** Rascunho inicial: o que está salvo, completado pelas sugestões do histórico. */
+export function defaultAnnualDraft(input: {
+  savedTarget?: number | null;
+  saved?: Partial<AnnualSettings> | null;
+  seed: number | null;
+  avgChurn: number | null;
+  historyShares?: number[] | null;
+  historyFourBlueTicket?: number | null;
+  sellerIds: string[];
+}): AnnualDraft {
+  const saved = input.saved || {};
+  const general = saved.scope === 'general';
+  const active = new Set(input.sellerIds);
+  return {
+    target: roundMrr(input.savedTarget || 462000),
+    settings: {
+      enabled: true,
+      weights: Array(12).fill(1),
+      shares: input.historyShares?.length === 6 ? input.historyShares : [100, 0, 0, 0, 0, 0],
+      capacity: null,
+      rampPct: 100,
+      extraHeadcount: 0,
+      targetCoverage: ASSUMPTION_DEFAULTS.targetCoverage,
+      quotaWindowMonths: ASSUMPTION_DEFAULTS.quotaWindowMonths,
+      ...saved,
+      scope: 'general',
+      sellerIds: (Array.isArray(saved.sellerIds) ? saved.sellerIds : input.sellerIds).filter((id) => active.has(id)),
+      startMrr: roundMrr(general && saved.startMrr != null ? saved.startMrr : input.seed || 0),
+      churnMrr: general && saved.churnMrr != null ? roundMrr(saved.churnMrr) : input.avgChurn == null ? NaN : roundMrr(input.avgChurn),
+      fourBlueTicket: saved.fourBlueTicket ?? input.historyFourBlueTicket ?? null,
+      expansion: resolveExpansion(saved.expansion),
+    },
+  };
+}
+
+export interface AssumptionEffect {
+  issue: string | null;
+  mrrEnd: number | null;
+  newMrrYear: number | null;
+  newMrrMonthlyAvg: number | null;
+  /** Maior equipe necessária em um mês; null sem capacidade informada. */
+  requiredSellers: number | null;
+}
+
+/** Resultado do plano com as premissas do rascunho, ainda sem salvar. */
+export function assumptionEffect(draft: AnnualDraft, year = 2027): AssumptionEffect {
+  const issue = validateAnnual(draft.target, draft.settings);
+  if (issue) return { issue, mrrEnd: null, newMrrYear: null, newMrrMonthlyAvg: null, requiredSellers: null };
+  const rows = buildAnnualPlan(year, draft.target, draft.settings);
+  const newMrrYear = rows.reduce((a, r) => a + (r.newMrrTarget || 0), 0);
+  const headcount = draft.settings.sellerIds.length + (draft.settings.extraHeadcount || 0);
+  const required = rows.map((r) => capacityForMonth(r.newMrrTarget || 0, headcount, draft.settings.capacity, draft.settings.rampPct).required);
+  return {
+    issue: null,
+    mrrEnd: roundMrr(rows[11].mrrEnd || 0),
+    newMrrYear: roundMrr(newMrrYear),
+    newMrrMonthlyAvg: roundMrr(newMrrYear / 12),
+    requiredSellers: required.some((v) => v == null) ? null : Math.max(...(required as number[])),
+  };
+}
+
+export type AssumptionSource = 'Informada' | 'Histórico' | 'Calculada' | 'Cadastro de Metas';
+export interface AssumptionItem {
+  id: string;
+  group: string;
+  label: string;
+  value: string;
+  source: AssumptionSource;
+  editable: boolean;
+  /** O que muda no planejamento quando a premissa muda. */
+  impact: string;
+  /** Campo das premissas salvas que guarda o valor (quando houver). */
+  settingsKey?: keyof AnnualSettings | 'target';
+}
+
+/** Campos salvos que precisam aparecer na aba Premissas. */
+export const ASSUMPTION_SETTING_KEYS: Array<keyof AnnualSettings | 'target'> = [
+  'target', 'startMrr', 'churnMrr', 'weights', 'shares', 'fourBlueTicket', 'sellerIds', 'capacity',
+  'rampPct', 'extraHeadcount', 'targetCoverage', 'quotaWindowMonths', 'funnelId', 'expansion',
+];
+
+const money = (v: number | null | undefined) => (v == null || !Number.isFinite(v) ? '—' : `R$ ${roundMrr(v).toLocaleString('pt-BR')}`);
+const pct = (v: number | null | undefined, digits = 2) => (v == null || !Number.isFinite(v) ? '—' : `${v.toLocaleString('pt-BR', { maximumFractionDigits: digits })}%`);
+const SCENARIO_LABEL = { pessimista: 'Pessimista', realista: 'Realista', otimista: 'Otimista' } as const;
+const ORIGIN_LABEL = { todas: 'Todas', yampa: 'Yampa', '4blue': '4blue' } as const;
+
+export interface AssumptionContext {
+  draft: AnnualDraft;
+  year?: number;
+  activeSellerCount: number;
+  /** % a.m. simulado nas Metas (0 = metas cadastradas). */
+  scenarioPct: number;
+  /** % a.m. da base de crescimento cadastrada para o mês vigente. */
+  baselinePct: number | null;
+  avgChurn: number | null;
+  lastOfficialMrr: { yearMonth: string; value: number | null } | null;
+  historyMixTotal: number | null;
+  funnelTitle: string | null;
+  winRate: number | null;
+  avgTicket: number | null;
+}
+
+export function buildAssumptionCatalog(ctx: AssumptionContext): AssumptionItem[] {
+  const { draft } = ctx;
+  const s = draft.settings;
+  const year = ctx.year ?? 2027;
+  const exp = resolveExpansion(s.expansion);
+  const G = {
+    meta: 'Meta e base (Geral)', saz: 'Sazonalidade', split: 'Split por origem', equipe: 'Equipe e capacidade',
+    cresc: 'Crescimento mensal', hist: 'Histórico usado como referência', funil: 'Funil e pipeline',
+    quotas: 'Quotas', base: 'Potencial da Base',
+  };
+  return [
+    { id: 'target', group: G.meta, label: `Meta de MRR em 31/12/${year}`, value: money(draft.target), source: 'Informada', editable: true, settingsKey: 'target', impact: 'Ponto de chegada do plano: define o crescimento líquido do ano e o New MRR necessário.' },
+    { id: 'startMrr', group: G.meta, label: `MRR inicial em 01/01/${year}`, value: money(s.startMrr), source: 'Informada', editable: true, settingsKey: 'startMrr', impact: 'Ponto de partida: quanto menor a base, maior o crescimento líquido a distribuir.' },
+    { id: 'churnMrr', group: G.meta, label: 'Churn MRR mensal previsto', value: money(s.churnMrr), source: 'Informada', editable: true, settingsKey: 'churnMrr', impact: 'Somado ao crescimento líquido de cada mês para chegar ao New MRR necessário.' },
+    { id: 'weights', group: G.saz, label: 'Pesos mensais do crescimento líquido', value: (s.weights || []).join(' · '), source: 'Informada', editable: true, settingsKey: 'weights', impact: 'Distribui o crescimento líquido entre os meses: peso 2 recebe o dobro, peso 0 cobre só o churn.' },
+    ...ORIGIN_LABELS.map((label, i): AssumptionItem => ({ id: `share_${i}`, group: G.split, label, value: pct(s.shares?.[i]), source: 'Informada', editable: true, settingsKey: 'shares', impact: i === 3 ? 'Parte do New MRR vinda de upsell; alimenta a meta de Upsell do plano.' : 'Parte do New MRR de cada mês atribuída a esta origem.' })),
+    { id: 'fourBlueTicket', group: G.split, label: 'Ticket médio Origem 4blue', value: money(s.fourBlueTicket), source: 'Informada', editable: true, settingsKey: 'fourBlueTicket', impact: 'Converte o MRR da Origem 4blue em quantidade estimada de clientes.' },
+    { id: 'sellerIds', group: G.equipe, label: 'Vendedores ativos considerados', value: `${s.sellerIds.length} de ${ctx.activeSellerCount}`, source: 'Informada', editable: true, settingsKey: 'sellerIds', impact: 'Headcount usado na capacidade; só entram usuários com cadastro ativo.' },
+    { id: 'capacity', group: G.equipe, label: 'New MRR por vendedor/mês', value: money(s.capacity), source: 'Informada', editable: true, settingsKey: 'capacity', impact: 'Capacidade da equipe, cobertura da meta e equipe necessária. Vazio = sem cálculo.' },
+    { id: 'rampPct', group: G.equipe, label: 'Produtividade / rampa', value: pct(s.rampPct, 0), source: 'Informada', editable: true, settingsKey: 'rampPct', impact: 'Reduz a capacidade efetiva de cada vendedor (rampa ou ociosidade).' },
+    { id: 'extraHeadcount', group: G.equipe, label: 'Contratações previstas', value: String(s.extraHeadcount || 0), source: 'Informada', editable: true, settingsKey: 'extraHeadcount', impact: 'Soma ao headcount desde janeiro no cálculo de capacidade.' },
+    { id: 'scenario', group: G.cresc, label: 'Cenário de crescimento', value: ctx.scenarioPct > 0 ? `+${pct(ctx.scenarioPct)} a.m.` : 'Cadastrado', source: 'Informada', editable: true, impact: 'Simula metas mais rígidas no plano mensal e nas Metas; fica sem efeito enquanto o Top-down está aplicado.' },
+    { id: 'baseline', group: G.cresc, label: 'Base de crescimento cadastrada', value: ctx.baselinePct == null ? '—' : `${pct(ctx.baselinePct)} a.m.`, source: 'Cadastro de Metas', editable: false, impact: 'Taxa mensal usada para gerar o plano mensal quando o Top-down não está aplicado.' },
+    { id: 'avgChurn', group: G.hist, label: 'Churn MRR médio (3 últimos meses fechados)', value: money(ctx.avgChurn), source: 'Histórico', editable: false, impact: 'Sugestão para o Churn MRR mensal e churn do plano mensal gerado.' },
+    { id: 'lastMrr', group: G.hist, label: 'Último MRR oficial Geral', value: ctx.lastOfficialMrr ? `${money(ctx.lastOfficialMrr.value)} (${ctx.lastOfficialMrr.yearMonth})` : '—', source: 'Histórico', editable: false, impact: 'Ponto de partida do plano mensal e referência para a base inicial.' },
+    { id: 'historyMix', group: G.hist, label: `MRR de operações pagas de ${year - 1}`, value: money(ctx.historyMixTotal), source: 'Histórico', editable: false, impact: 'Base do “mix histórico” sugerido para o split por origem.' },
+    { id: 'funnelId', group: G.funil, label: 'Funil do CRM', value: ctx.funnelTitle || '—', source: 'Informada', editable: true, settingsKey: 'funnelId', impact: 'Define de qual funil vêm a taxa de ganho, o ticket médio e o pipeline aberto.' },
+    { id: 'winRate', group: G.funil, label: 'Taxa de ganho (média de 3 meses)', value: pct(ctx.winRate, 1), source: 'Calculada', editable: false, impact: 'Entradas necessárias = meta de deals ÷ taxa de ganho.' },
+    { id: 'avgTicket', group: G.funil, label: 'Ticket médio ganho (média de 3 meses)', value: money(ctx.avgTicket), source: 'Calculada', editable: false, impact: 'Converte New MRR em meta de deals e entradas em pipeline necessário.' },
+    { id: 'targetCoverage', group: G.funil, label: 'Cobertura alvo do pipeline', value: `${(s.targetCoverage ?? ASSUMPTION_DEFAULTS.targetCoverage).toLocaleString('pt-BR')}x`, source: 'Informada', editable: true, settingsKey: 'targetCoverage', impact: 'Multiplica o pipeline necessário para cobrir a meta.' },
+    { id: 'quotaWindowMonths', group: G.quotas, label: 'Janela de histórico para rateio', value: `${s.quotaWindowMonths ?? ASSUMPTION_DEFAULTS.quotaWindowMonths} meses`, source: 'Informada', editable: true, settingsKey: 'quotaWindowMonths', impact: 'Período do histórico de cada vendedor usado para sugerir a divisão das quotas.' },
+    { id: 'expOrigin', group: G.base, label: 'Origem da base', value: ORIGIN_LABEL[exp.origin], source: 'Informada', editable: true, settingsKey: 'expansion', impact: 'Quais clientes entram na projeção de upsell e cross-sell.' },
+    { id: 'expScenario', group: G.base, label: 'Cenário de adoção', value: SCENARIO_LABEL[exp.scenario], source: 'Informada', editable: true, settingsKey: 'expansion', impact: 'Taxa de adoção aplicada a cada trilha.' },
+    { id: 'expRamp', group: G.base, label: 'Meses de rampa', value: `${exp.rampMonths} meses`, source: 'Informada', editable: true, settingsKey: 'expansion', impact: 'Em quantos meses os contratos projetados são distribuídos.' },
+    { id: 'expTracks', group: G.base, label: 'Trilhas de upsell e cross-sell', value: exp.tracks.length ? exp.tracks.map((t) => `${t.label}: ${t.adoptionPct.pessimista}/${t.adoptionPct.realista}/${t.adoptionPct.otimista}%`).join(' · ') : 'Nenhuma trilha', source: 'Informada', editable: true, settingsKey: 'expansion', impact: 'Planos elegíveis, tempo mínimo de casa e adoção (pessimista/realista/otimista) de cada trilha.' },
+  ];
+}
+
+// ---- Comparação do plano simulado com as metas oficiais ----
+
+/** Categorias oficiais (Cadastro de Metas) comparáveis ao plano. */
+export const PLAN_GOAL_CATEGORIES = {
+  mrrEnd: '9bf2da79-f47f-4215-b841-bbb3e91ee036', // Total de MRR
+  newMrr: '87a3fa4f-2607-4fb8-a57a-80561c6cc686', // New MRR
+  churnMrr: 'a6c3d4bc-559b-4d38-bd0f-9acbfebec01a', // Churn MRR
+} as const;
+export type ComparisonMetric = keyof typeof PLAN_GOAL_CATEGORIES;
+export const COMPARISON_METRICS: Array<{ key: ComparisonMetric; label: string }> = [
+  { key: 'mrrEnd', label: 'MRR final' }, { key: 'newMrr', label: 'New MRR' }, { key: 'churnMrr', label: 'Churn MRR' },
+];
+
+export interface OfficialGoalLike {
+  scope?: string | null; user_id?: string | null; team_id?: string | null; campaign_id?: string | null;
+  category_id: string | null; period_start: string; period_end: string;
+  target_mrr: number | string | null; origem_cliente?: string | null;
+}
+export type MonthlyGoals = Record<string, Record<ComparisonMetric, number | null>>;
+
+/**
+ * Metas oficiais mensais Gerais (empresa, sem origem, sem vendedor/time/campanha)
+ * por mês do ano. Metas que não cobrem exatamente um mês ficam de fora, para
+ * não inventar um rateio; mês sem meta fica nulo.
+ */
+export function officialMonthlyGoals(goals: OfficialGoalLike[], year: number): MonthlyGoals {
+  const out: MonthlyGoals = {};
+  for (let m = 1; m <= 12; m++) out[`${year}-${String(m).padStart(2, '0')}`] = { mrrEnd: null, newMrr: null, churnMrr: null };
+  const byCategory = new Map<string, ComparisonMetric>(Object.entries(PLAN_GOAL_CATEGORIES).map(([k, id]) => [id, k as ComparisonMetric]));
+  for (const g of goals) {
+    const metric = g.category_id ? byCategory.get(g.category_id) : undefined;
+    if (!metric) continue;
+    if ((g.scope || 'company') !== 'company' || g.user_id || g.team_id || g.campaign_id || (g.origem_cliente || '').trim()) continue;
+    const ym = String(g.period_start).slice(0, 7);
+    if (!out[ym] || String(g.period_end).slice(0, 7) !== ym) continue;
+    const value = Number(g.target_mrr);
+    if (!Number.isFinite(value) || value <= 0) continue;
+    out[ym][metric] = (out[ym][metric] || 0) + value;
+  }
+  return out;
+}
+
+export interface ComparisonCell { plan: number | null; goal: number | null; diff: number | null; diffPct: number | null }
+export interface ComparisonRow { yearMonth: string; metrics: Record<ComparisonMetric, ComparisonCell> }
+
+/** Plano simulado ao lado da meta oficial: diferença = plano − meta; sem meta, sem diferença. */
+export function compareWithGoals(planRows: PlanRow[], goals: MonthlyGoals): ComparisonRow[] {
+  const cell = (plan: number | null | undefined, goal: number | null | undefined): ComparisonCell => {
+    const p = plan == null ? null : roundMrr(plan);
+    const g = goal == null ? null : roundMrr(goal);
+    const diff = p != null && g != null ? p - g : null;
+    return { plan: p, goal: g, diff, diffPct: diff != null && g ? Math.round((diff / g) * 1000) / 10 : null };
+  };
+  return planRows.map((r) => {
+    const g = goals[r.yearMonth];
+    return {
+      yearMonth: r.yearMonth,
+      metrics: { mrrEnd: cell(r.mrrEnd, g?.mrrEnd), newMrr: cell(r.newMrrTarget, g?.newMrr), churnMrr: cell(r.churnMrrTarget, g?.churnMrr) },
+    };
+  });
+}

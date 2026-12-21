@@ -21,6 +21,7 @@ import { useGoalScenario } from "@/hooks/useGoalScenario";
 import { useScenarioBaseline } from "@/hooks/useScenarioBaseline";
 import { useGrowthBaselines } from "@/hooks/useGrowthBaselines";
 import { GoalScenarioSelector } from "@/components/goals/GoalScenarioSelector";
+import { CommercialPlanComparison } from "@/components/goals/CommercialPlanComparison";
 import { netMrrIncludingYampa20 } from "@/lib/netMrr";
 import {
   CATEGORY_SLUG_TO_ORIGIN_METRIC,
@@ -187,7 +188,7 @@ function endOfWeek(d: Date) {
 }
 
 export function MetabaseTracking() {
-  const { canEdit } = useAuth();
+  const { canEdit, canView } = useAuth();
   const [reloadKey, setReloadKey] = useState(0);
   const [refreshingMrr, setRefreshingMrr] = useState(false);
   const refreshBpoMrr = async () => {
@@ -2171,6 +2172,8 @@ export function MetabaseTracking() {
       )}
 
       <CategoryWeeklyMatrix />
+
+      {canView("planejamento_comercial") && <CommercialPlanComparison goals={rawGoals} />}
     </div>
 
   );

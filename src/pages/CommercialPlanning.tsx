@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import { Layout } from "@/components/Layout";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,7 +13,7 @@ import {
   useFunnelKpis,
   useSellerMonthHistory,
 } from "@/hooks/useCommercialPlan";
-import { buildPlanMonths, planWindow } from "@/lib/commercialPlan";
+import { buildPlanMonths, growthPctForMonth, planWindow } from "@/lib/commercialPlan";
 import { averageFunnelKpis } from "@/lib/commercialPlan";
 import { PlanMrrBridge } from "@/components/planning/PlanMrrBridge";
 import { QuotasPanel } from "@/components/planning/QuotasPanel";
@@ -21,6 +23,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCommercialAnnualPlan } from "@/hooks/useCommercialAnnualPlan";
 import { CommercialTopDownPanel } from "@/components/planning/CommercialTopDownPanel";
 import { buildAnnualPlan, validateAnnual, type AnnualSettings } from "@/lib/commercialTopDown";
+import { AssumptionsPanel } from "@/components/planning/AssumptionsPanel";
+import { defaultAnnualDraft, resolveExpansion, type AnnualDraft } from "@/lib/commercialAssumptions";
 
 const fmtBRL = (v: number | null | undefined) =>
   v == null ? "—" : `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
@@ -35,7 +39,21 @@ export default function CommercialPlanningPage() {
   const sellerHistory = useSellerMonthHistory(plan.sellers);
   const { growthPct, setScenario, active: scenarioActive } = useGoalScenario();
 
-  const [funnelId, setFunnelId] = useState("");
+  const [params, setParams] = useSearchParams();
+  const requestedTab = params.get("tab");
+  const tab = requestedTab === "premissas" || (requestedTab === "base" && canView("base_expansion")) ? requestedTab : "plano";
+  const setTab = (value: string) =>
+    setParams((prev) => { const next = new URLSearchParams(prev); next.set("tab", value); return next; }, { replace: true });
+
+  // Ajustes de premissas ainda não salvos (compartilhados por todas as abas).
+  const [edits, setEdits] = useState<AnnualDraft | null>(null);
+  const savedSettings = annual.query.data?.settings as AnnualSettings | undefined;
+
+  // Premissas salvas mudaram (aqui ou pelo Top-down): o rascunho antigo deixa de valer.
+  useEffect(() => { setEdits(null); }, [annual.query.data]);
+
+  const [autoFunnelId, setFunnelId] = useState("");
+  const funnelId = edits?.settings.funnelId || savedSettings?.funnelId || autoFunnelId;
   const funnel = useFunnelKpis(funnelId);
 
   useEffect(() => {
@@ -48,7 +66,7 @@ export default function CommercialPlanningPage() {
   }, [funnel.funnels, funnelId]);
 
   const windowMonths = useMemo(() => planWindow(), []);
-  const annualSettings = annual.query.data?.settings as AnnualSettings | undefined;
+  const annualSettings = savedSettings;
   const topDownActive = !!annualSettings?.enabled && annualSettings.scope === "general" && !validateAnnual(annual.query.data!.target, annualSettings);
   const currentMonth = topDownActive ? "2027-01" : windowMonths[3] || windowMonths[0];
 
@@ -75,6 +93,34 @@ export default function CommercialPlanningPage() {
     : monthlyRows, [topDownActive, annualSettings, annual.query.data, monthlyRows, plan.realized]);
   const decemberSeed = monthlyRows.find(r => r.yearMonth === "2026-12")?.mrrEnd ?? null;
 
+
+  const historyData = annual.history.data;
+  const baseDraft = useMemo(
+    () => defaultAnnualDraft({
+      savedTarget: annual.query.data?.target,
+      saved: savedSettings,
+      seed: decemberSeed,
+      avgChurn: plan.avgChurn,
+      historyShares: historyData?.sum ? historyData.shares : null,
+      historyFourBlueTicket: historyData?.fourBlueTicket,
+      sellerIds: plan.sellers.map((s) => s.id),
+    }),
+    [annual.query.data?.target, savedSettings, decemberSeed, plan.avgChurn, historyData, plan.sellers],
+  );
+  const draft = edits ?? baseDraft;
+  const patchDraft = (p: Partial<AnnualSettings>) =>
+    setEdits((d) => { const cur = d ?? baseDraft; return { ...cur, settings: { ...cur.settings, ...p } }; });
+  const expansion = resolveExpansion(draft.settings.expansion);
+  async function saveAssumptions() {
+    if (!canEdit) return;
+    try {
+      await annual.save.mutateAsync({ target: draft.target, settings: { ...draft.settings, enabled: true } });
+      setEdits(null);
+      toast.success("Premissas salvas. Plano e comparação nas Metas atualizados.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível salvar as premissas.");
+    }
+  }
 
   const [customPct, setCustomPct] = useState("");
   const lastRealizedLabel = plan.lastRealizedMonth
@@ -129,12 +175,54 @@ export default function CommercialPlanningPage() {
           </div>
         )}
 
-        <Tabs defaultValue="plano">
-          <TabsList>
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList className="flex-wrap h-auto">
             <TabsTrigger value="plano">Plano de MRR & Quotas</TabsTrigger>
             {canView("base_expansion") && <TabsTrigger value="base">Potencial da Base (Upsell & Cross-sell)</TabsTrigger>}
+            <TabsTrigger value="premissas">Premissas{edits ? " •" : ""}</TabsTrigger>
           </TabsList>
-          {canView("base_expansion") && <TabsContent value="base" className="mt-4"><BaseExpansionPanel /></TabsContent>}
+          {canView("base_expansion") && (
+            <TabsContent value="base" className="mt-4">
+              <BaseExpansionPanel value={expansion} onChange={(next) => patchDraft({ expansion: next })} />
+            </TabsContent>
+          )}
+          <TabsContent value="premissas" className="mt-4">
+            {plan.loading || annual.query.isLoading ? (
+              <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">Carregando premissas...</CardContent></Card>
+            ) : annual.query.isError ? (
+              <Card><CardContent className="py-12 text-center text-sm text-destructive" role="alert">
+                Não foi possível carregar as premissas. <Button variant="link" onClick={() => annual.query.refetch()}>Tentar novamente</Button>
+              </CardContent></Card>
+            ) : (
+              <AssumptionsPanel
+                draft={draft}
+                context={{
+                  activeSellerCount: plan.sellers.length,
+                  scenarioPct: growthPct,
+                  baselinePct: plan.baselines.length ? growthPctForMonth(plan.baselines, currentMonth) : null,
+                  avgChurn: plan.avgChurn,
+                  lastOfficialMrr: plan.lastRealizedMonth ? { yearMonth: plan.lastRealizedMonth.yearMonth, value: plan.lastRealizedMonth.totalMrr } : null,
+                  historyMixTotal: historyData?.sum ?? null,
+                  funnelTitle: funnel.funnels.find((f) => f.ac_group_id === funnelId)?.title || null,
+                  winRate: funnelAvg.winRate,
+                  avgTicket: funnelAvg.avgTicket,
+                }}
+                dirty={!!edits}
+                saving={annual.save.isPending}
+                canEdit={canEdit}
+                topDownActive={topDownActive}
+                sellers={plan.sellers}
+                funnels={funnel.funnels}
+                funnelId={funnelId}
+                historyShares={historyData?.sum ? historyData.shares : null}
+                onTarget={(v) => setEdits((d) => ({ ...(d ?? baseDraft), target: v }))}
+                onPatch={patchDraft}
+                onScenario={setScenario}
+                onReset={() => setEdits(null)}
+                onSave={saveAssumptions}
+              />
+            )}
+          </TabsContent>
           <TabsContent value="plano" className="mt-4 space-y-6">
         {plan.loading ? (
           <Card><CardContent className="py-12 text-center text-sm text-muted-foreground">Carregando plano...</CardContent></Card>
@@ -157,18 +245,22 @@ export default function CommercialPlanningPage() {
               canEdit={canEdit}
               onOpenMonth={plan.loadQuotas}
               onSave={plan.saveQuotas}
+              windowMonths={draft.settings.quotaWindowMonths}
+              onWindowMonthsChange={(v) => patchDraft({ quotaWindowMonths: v })}
             />
 
             <PipelineCoverage
               funnels={funnel.funnels}
               funnelId={funnelId}
-              onFunnelChange={setFunnelId}
+              onFunnelChange={(id) => patchDraft({ funnelId: id })}
               kpis={funnel.kpis}
               openPipeline={funnel.openPipeline}
               rows={rows}
               currentMonth={currentMonth}
               loading={funnel.loading}
               hasFunnelData={funnel.hasFunnelData}
+              targetCoverage={draft.settings.targetCoverage}
+              onTargetCoverageChange={(v) => patchDraft({ targetCoverage: v })}
             />
           </>
         )}

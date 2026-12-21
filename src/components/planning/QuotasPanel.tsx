@@ -35,11 +35,16 @@ interface Props {
   canEdit: boolean;
   onOpenMonth: (ym: string) => void;
   onSave: (ym: string, rows: Array<{ seller_id: string; quota_new_mrr: number; quota_deals: number | null; weight: number; is_manual: boolean }>) => Promise<void>;
+  /** Premissa compartilhada com a aba Premissas; sem ela o painel guarda o valor localmente. */
+  windowMonths?: number;
+  onWindowMonthsChange?: (v: number) => void;
 }
 
-export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, currentMonth, canEdit, onOpenMonth, onSave }: Props) {
+export function QuotasPanel({ sellers, historyByMonth, rows, savedQuotas, currentMonth, canEdit, onOpenMonth, onSave, windowMonths: sharedWindow, onWindowMonthsChange }: Props) {
   const [month, setMonth] = useState(currentMonth);
-  const [windowMonths, setWindowMonths] = useState(6);
+  const [localWindow, setLocalWindow] = useState(6);
+  const windowMonths = sharedWindow ?? localWindow;
+  const setWindowMonths = (v: number) => { setLocalWindow(v); onWindowMonthsChange?.(v); };
   const [edits, setEdits] = useState<Record<string, EditState>>({});
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);

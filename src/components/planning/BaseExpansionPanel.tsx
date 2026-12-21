@@ -12,6 +12,8 @@ import {
   type BaseClient, type CatalogService, type ExpansionTrack, type OriginFilter, type Scenario,
 } from "@/lib/baseExpansion";
 import { useProductUsage } from "@/hooks/useProductUsage";
+import { resolveExpansion } from "@/lib/commercialAssumptions";
+import type { ExpansionAssumptions } from "@/lib/commercialTopDown";
 import { USAGE_TIERS, USAGE_TIER_LABEL } from "@/lib/productUsage";
 
 const brl = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
@@ -44,13 +46,28 @@ function useCatalog() {
   });
 }
 
-export function BaseExpansionPanel() {
+interface BaseExpansionPanelProps {
+  /** Premissas compartilhadas com a aba Premissas; sem elas o painel guarda os valores localmente. */
+  value?: ExpansionAssumptions;
+  onChange?: (next: Required<ExpansionAssumptions>) => void;
+}
+
+export function BaseExpansionPanel({ value, onChange }: BaseExpansionPanelProps = {}) {
   const base = useBase();
   const catalog = useCatalog();
-  const [origin, setOrigin] = useState<OriginFilter>("todas");
-  const [tracks, setTracks] = useState<ExpansionTrack[]>(DEFAULT_TRACKS);
-  const [scenario, setScenario] = useState<Scenario>("realista");
-  const [rampMonths, setRampMonths] = useState(6);
+  const [local, setLocal] = useState<Required<ExpansionAssumptions>>(() => resolveExpansion(null));
+  const current = useMemo(() => (value ? resolveExpansion({ ...local, ...value }) : local), [value, local]);
+  const { origin, tracks, scenario, rampMonths } = current;
+  const change = (patch: ExpansionAssumptions) => {
+    const next = { ...current, ...patch } as Required<ExpansionAssumptions>;
+    setLocal(next);
+    onChange?.(next);
+  };
+  const setOrigin = (o: OriginFilter) => change({ origin: o });
+  const setScenario = (s: Scenario) => change({ scenario: s });
+  const setRampMonths = (m: number) => change({ rampMonths: m });
+  const setTracks = (v: ExpansionTrack[] | ((ts: ExpansionTrack[]) => ExpansionTrack[])) =>
+    change({ tracks: typeof v === "function" ? v(tracks) : v });
 
   const usage = useProductUsage();
   const clients = useMemo(() => {

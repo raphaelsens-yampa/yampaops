@@ -45,3 +45,4 @@
 - Commercial cohort ARPA uses observed revenue divided by observed customer-months in the shared cohort helper, so different customer lifetimes are weighted consistently with LT/LTV.
 
 - Annual commercial planning stores shared assumptions separately from official goals; pure top-down, disjoint origin allocation and capacity helpers conserve MRR and are tested, so annual simulations never overwrite monthly or official targets.
+- Commercial planning assumptions are listed by one pure catalog (`commercialAssumptions.ts`) and edited through a single page-level draft saved in the annual plan settings; panels receive them as props, and Metas only shows a read-only plan × official goal comparison, so every assumption has one home and official goals are never written by the plan.

@@ -32,10 +32,15 @@ interface Props {
   currentMonth: string;
   loading: boolean;
   hasFunnelData: boolean;
+  /** Premissa compartilhada com a aba Premissas; sem ela o painel guarda o valor localmente. */
+  targetCoverage?: number;
+  onTargetCoverageChange?: (v: number) => void;
 }
 
-export function PipelineCoverage({ funnels, funnelId, onFunnelChange, kpis, openPipeline, rows, currentMonth, loading, hasFunnelData }: Props) {
-  const [targetCoverage, setTargetCoverage] = useState(1);
+export function PipelineCoverage({ funnels, funnelId, onFunnelChange, kpis, openPipeline, rows, currentMonth, loading, hasFunnelData, targetCoverage: sharedCoverage, onTargetCoverageChange }: Props) {
+  const [localCoverage, setLocalCoverage] = useState(1);
+  const targetCoverage = sharedCoverage ?? localCoverage;
+  const setTargetCoverage = (v: number) => { setLocalCoverage(v); onTargetCoverageChange?.(v); };
 
   const avgKpis = useMemo(() => averageFunnelKpis(kpis), [kpis]);
 

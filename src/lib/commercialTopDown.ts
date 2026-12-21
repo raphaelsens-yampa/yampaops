@@ -2,6 +2,10 @@ import type { PlanRow } from './commercialPlan';
 import { operationalPaidOperation, type OperationalPaidConversion } from './operationalPaidOperation';
 import { isCampaignConversion, type CampaignContext } from './stripeConversions';
 import { isCrossSellPlan } from './crossSell';
+import type { ExpansionTrack, OriginFilter, Scenario } from './baseExpansion';
+
+/** Premissas do Potencial da Base guardadas junto do plano anual. */
+export interface ExpansionAssumptions { origin?: OriginFilter; scenario?: Scenario; rampMonths?: number; tracks?: ExpansionTrack[] }
 
 export const ORIGIN_LABELS = ['Novo · Campanha', 'Novo · Sem campanha', 'Recuperações', 'Upsell', 'Cross-sell', 'Origem 4blue'] as const;
 export interface AnnualSettings {
@@ -16,6 +20,13 @@ export interface AnnualSettings {
   capacity: number | null;
   rampPct: number;
   extraHeadcount?: number;
+  /** Cobertura alvo do pipeline (1 = 100% da meta). */
+  targetCoverage?: number;
+  /** Meses de histórico usados no rateio de quotas. */
+  quotaWindowMonths?: number;
+  /** Funil do CRM usado na cobertura de pipeline. */
+  funnelId?: string;
+  expansion?: ExpansionAssumptions;
 }
 export function validateAnnual(target: number, s: Partial<AnnualSettings> | null | undefined): string | null {
   if (!s || typeof s !== 'object') return 'Complete as premissas do plano anual.';
@@ -28,6 +39,10 @@ export function validateAnnual(target: number, s: Partial<AnnualSettings> | null
   if (!Number.isFinite(s.rampPct) || s.rampPct <= 0 || s.rampPct > 100) return 'A produtividade deve ficar entre 1% e 100%.';
   if (!Number.isInteger(s.extraHeadcount ?? 0) || (s.extraHeadcount ?? 0) < 0) return 'Contratações previstas devem ser um número inteiro não negativo.';
   if (s.fourBlueTicket != null && (!Number.isFinite(s.fourBlueTicket) || s.fourBlueTicket <= 0)) return 'Informe um ticket 4blue positivo ou deixe vazio.';
+  if (s.targetCoverage != null && (!Number.isFinite(s.targetCoverage) || s.targetCoverage <= 0)) return 'A cobertura alvo do pipeline deve ser positiva.';
+  if (s.quotaWindowMonths != null && (!Number.isInteger(s.quotaWindowMonths) || s.quotaWindowMonths < 1 || s.quotaWindowMonths > 24)) return 'A janela de histórico das quotas deve ficar entre 1 e 24 meses.';
+  const ramp = s.expansion?.rampMonths;
+  if (ramp != null && (!Number.isInteger(ramp) || ramp < 1 || ramp > 36)) return 'A rampa do Potencial da Base deve ficar entre 1 e 36 meses.';
   return null;
 }
 export const roundMrr = (v: number) => Math.round(v);
