@@ -225,6 +225,13 @@
       "when": 1797873282539,
       "tag": "0031_commercial_annual_policy_optimization",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797970079807,
+      "tag": "0032_commission_close_vindi",
+      "breakpoints": true
     }
   ]
 }
