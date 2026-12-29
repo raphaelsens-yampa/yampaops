@@ -79,12 +79,12 @@ describe('Redistribuição das quotas a cada contratação',()=>{
   expect(hiringStages(hires)).toEqual([{from:1,to:6,extra:0},{from:7,to:9,extra:2},{from:10,to:12,extra:3}]);
   expect(hiringStages(hiresIn(1))).toEqual([{from:1,to:12,extra:1}]);
  });
- it('exceder o alvo só avisa; faltar para o alvo bloqueia',()=>{
+ it('exceder ou faltar para o alvo só avisa; não bloqueia o salvamento',()=>{
   const hires=hiresIn(12);
   const over=annualQuotaView(rows,two,manual,{},'2027-01',3,{[quotaKey('2027-12','hire:1')]:'5000'},hires);
   expect(quotaRedistributionIssues(over,hires)).toEqual([{month:'2027-12',diff:5000,missing:false,blocking:false}]);
   const under=annualQuotaView(rows,two,manual,{},'2027-01',3,{[quotaKey('2027-12','hire:1')]:'5000',[quotaKey('2027-12','a')]:'4000',[quotaKey('2027-12','b')]:'7000'},hires);
-  expect(quotaRedistributionIssues(under,hires)).toEqual([{month:'2027-12',diff:-4000,missing:false,blocking:true}]);
+  expect(quotaRedistributionIssues(under,hires)).toEqual([{month:'2027-12',diff:-4000,missing:false,blocking:false}]);
   const exact=annualQuotaView(rows,two,manual,{},'2027-01',3,{[quotaKey('2027-12','hire:1')]:'5000',[quotaKey('2027-12','a')]:'8000',[quotaKey('2027-12','b')]:'7000'},hires);
   expect(quotaRedistributionIssues(exact,hires)).toEqual([]);
  });
