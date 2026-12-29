@@ -14,6 +14,7 @@ const BodySchema = z.object({
   sheets: z.array(z.object({
     title: z.string().trim().min(1).max(90).regex(/^[^\[\]*?:\/\\']+$/, "nome de aba inválido"),
     headerRow: z.number().int().min(0).max(50),
+    moneyColumns: z.array(z.number().int().min(0).max(59)).max(60).default([]),
     rows: z.array(z.array(Cell).max(60)).min(1).max(2000),
   })).min(1).max(15),
 });
@@ -78,12 +79,15 @@ Deno.serve(async (req) => {
         const width = Math.max(...t.rows.map((row) => row.length), 1);
         return [
           { repeatCell: { range: { sheetId, startRowIndex: t.headerRow, endRowIndex: t.headerRow + 1, startColumnIndex: 0, endColumnIndex: width }, cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red: 0.9, green: 0.96, blue: 0.99 } } }, fields: "userEnteredFormat(textFormat,backgroundColor)" } },
-          // Separador de milhar em toda coluna numérica; duas casas só onde houver valor fracionado.
+          // Dinheiro (MRR) como moeda sem centavos; demais números com separador de milhar e duas casas só onde houver fração.
           ...Array.from({ length: width }, (_, col) => {
+            const money = t.moneyColumns.includes(col);
             const values = t.rows.slice(t.headerRow + 1).map((row) => row[col]).filter((v): v is number => typeof v === "number");
-            if (!values.length) return null;
-            const pattern = values.some((v) => !Number.isInteger(v)) ? "#,##0.00" : "#,##0";
-            return { repeatCell: { range: { sheetId, startRowIndex: t.headerRow + 1, startColumnIndex: col, endColumnIndex: col + 1 }, cell: { userEnteredFormat: { numberFormat: { type: "NUMBER", pattern } } }, fields: "userEnteredFormat.numberFormat" } };
+            if (!money && !values.length) return null;
+            const numberFormat = money
+              ? { type: "CURRENCY", pattern: '"R$ "#,##0' }
+              : { type: "NUMBER", pattern: values.some((v) => !Number.isInteger(v)) ? "#,##0.00" : "#,##0" };
+            return { repeatCell: { range: { sheetId, startRowIndex: t.headerRow + 1, startColumnIndex: col, endColumnIndex: col + 1 }, cell: { userEnteredFormat: { numberFormat } }, fields: "userEnteredFormat.numberFormat" } };
           }).filter((request) => request !== null),
           { autoResizeDimensions: { dimensions: { sheetId, dimension: "COLUMNS", startIndex: 1, endIndex: width } } },
         ];

@@ -56,6 +56,16 @@ describe('Exportação do Planejamento Comercial', () => {
     const origins = jan.slice(2, 8) as number[];
     expect(Math.abs(origins.reduce((a, b) => a + b, 0) - (jan[9] as number))).toBeLessThanOrEqual(3);
   });
+  it('marca como moeda só as colunas de dinheiro (MRR), nunca percentuais, quantidades ou textos', () => {
+    const tabs = buildPlanningSheets(input());
+    expect(byTitle(tabs, 'Plano de MRR').moneyColumns).toEqual([1, 3, 6, 9, 13, 14]);
+    expect(byTitle(tabs, 'Split por origem').moneyColumns).toEqual([2, 3, 4, 5, 6, 7, 9]);
+    expect(byTitle(tabs, 'Premissas').moneyColumns).toEqual([]);
+    expect(byTitle(tabs, 'Quotas por vendedor').moneyColumns).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(byTitle(tabs, 'Meta por plano e mes').moneyColumns).toEqual([1, 3, 5, 7, 9, 11]);
+    expect(byTitle(tabs, 'Equipe e esforco').moneyColumns).toEqual([2, 3, 7, 8]);
+    for (const t of tabs) for (const row of t.rows) for (const v of row) expect(v === null || typeof v !== 'object').toBe(true);
+  });
   it('contratação fica vazia antes do mês de entrada e aparece como coluna nas quotas', () => {
     const t = byTitle(buildPlanningSheets(input()), 'Quotas por vendedor');
     expect(t.rows[t.headerRow]).toEqual(['Mês', 'Izadora', 'Kaique', 'Contratação 1 · entra em Fev', 'Total distribuído', 'Alvo do plano', 'Diferença']);
@@ -69,7 +79,8 @@ describe('Exportação do Planejamento Comercial', () => {
   });
   it('inclui o Potencial da Base quando disponível e avisa sobre premissas não salvas', () => {
     const tabs = buildPlanningSheets(input({ unsavedAssumptions: true, expansion: { originLabel: 'Yampa', scenario: 'realista', rampMonths: 6, clients: 10, baseMrr: 2000, plans: [{ plano: 'PROFIT', clientes: 10, mrr: 2000, ticket: 200 }], projections: [] } }));
-    expect(tabs[tabs.length - 1].title).toBe('Potencial da Base');
+    expect(tabs.slice(-2).map((t) => t.title)).toEqual(['Potencial da Base', 'Base ativa por plano']);
+    expect(tabs[tabs.length - 1].moneyColumns).toEqual([2, 3]);
     expect(tabs[0].rows.some((row) => String(row[0]).includes('ainda não salvas'))).toBe(true);
   });
 });
