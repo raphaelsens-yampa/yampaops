@@ -70,6 +70,7 @@ export const CRM_SECTIONS = [
       { key: "precificacao", label: "Precificação Serviços", route: "/precificacao" },
       { key: "planejamento_comercial", label: "Planejamento Comercial", route: "/planejamento-comercial" },
       { key: "base_expansion", label: "Planejamento — Potencial da Base", parent: "planejamento_comercial" },
+      { key: "planning_sheets_export", label: "Planejamento — Exportar para Google Sheets", parent: "planejamento_comercial", minRole: "tatico" },
       { key: "commercial_reports", label: "Relatórios Comerciais", route: "/relatorios-comerciais", minRole: "tatico" },
     ],
   },

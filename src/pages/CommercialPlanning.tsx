@@ -24,7 +24,18 @@ import { useCommercialAnnualPlan } from "@/hooks/useCommercialAnnualPlan";
 import { CommercialTopDownPanel } from "@/components/planning/CommercialTopDownPanel";
 import { buildAnnualPlan, validateAnnual, type AnnualSettings } from "@/lib/commercialTopDown";
 import { AssumptionsPanel } from "@/components/planning/AssumptionsPanel";
-import { defaultAnnualDraft, resolveExpansion, type AnnualDraft } from "@/lib/commercialAssumptions";
+import { buildAssumptionCatalog, defaultAnnualDraft, resolveExpansion, type AnnualDraft } from "@/lib/commercialAssumptions";
+import { useQueryClient } from "@tanstack/react-query";
+import { FunctionsHttpError } from "@supabase/supabase-js";
+import { ExternalLink, Loader2, Sheet } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPaged } from "@/lib/supabasePaged";
+import type { QuotaRow } from "@/hooks/useCommercialPlan";
+import { annualQuotaView } from "@/lib/annualQuotas";
+import { buildPlanningSheets, type ExpansionExport } from "@/lib/planningSheetsExport";
+import { excludeInternal, filterByOrigin, planSummary, projectTrack } from "@/lib/baseExpansion";
+import { expansionBaseQuery, expansionCatalogQuery } from "@/components/planning/BaseExpansionPanel";
+import { productUsageQuery } from "@/hooks/useProductUsage";
 
 const fmtBRL = (v: number | null | undefined) =>
   v == null ? "—" : `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
@@ -131,6 +142,89 @@ export default function CommercialPlanningPage() {
     await annual.save.mutateAsync({ target: current.target, settings: { ...(current.settings as AnnualSettings), hireQuotas } });
   }
 
+  const assumptionContext = {
+    activeSellerCount: plan.sellers.length,
+    scenarioPct: growthPct,
+    baselinePct: plan.baselines.length ? growthPctForMonth(plan.baselines, currentMonth) : null,
+    avgChurn: plan.avgChurn,
+    lastOfficialMrr: plan.lastRealizedMonth ? { yearMonth: plan.lastRealizedMonth.yearMonth, value: plan.lastRealizedMonth.totalMrr } : null,
+    historyMixTotal: historyData?.sum ?? null,
+    funnelTitle: funnel.funnels.find((f) => f.ac_group_id === funnelId)?.title || null,
+    winRate: funnelAvg.winRate,
+    avgTicket: funnelAvg.avgTicket,
+  };
+
+  // Exportação: uma planilha nova no Google Sheets a cada clique, com o que a tela mostra agora.
+  const queryClient = useQueryClient();
+  const canExportSheets = canView("planning_sheets_export");
+  const [exporting, setExporting] = useState(false);
+  const [sheetUrl, setSheetUrl] = useState<string | null>(null);
+  async function exportToSheets() {
+    if (!canExportSheets || !topDownActive || exporting) return;
+    setExporting(true);
+    try {
+      const settings = draft.settings;
+      const yearRows = edits ? buildAnnualPlan(2027, draft.target, settings) : rows.filter((r) => r.yearMonth.startsWith("2027-"));
+      const quotas = await fetchAllPaged<QuotaRow>(() => supabase
+        .from("commercial_plan_quotas").select("*")
+        .gte("year_month", "2027-01-01").lte("year_month", "2027-12-31")
+        .order("year_month").order("seller_id"));
+      if (quotas.error) throw new Error(quotas.error);
+      const enabled = enabledEfficiencySellers(plan.sellers, settings.sellerIds);
+
+      let expansionExport: ExpansionExport | null = null;
+      let expansionFailed = false;
+      if (canView("base_expansion")) {
+        try {
+          const [base, catalog, usage] = await Promise.all([
+            queryClient.fetchQuery(expansionBaseQuery), queryClient.fetchQuery(expansionCatalogQuery), queryClient.fetchQuery(productUsageQuery),
+          ]);
+          const clients = filterByOrigin(excludeInternal(base.map((c) => {
+            const u = usage.byEmail.get((c.email || "").toLowerCase());
+            return u ? { ...c, usage_tier: u.tier, usage_ie: u.ie } : c;
+          })), expansion.origin);
+          const plans = planSummary(clients);
+          expansionExport = {
+            originLabel: expansion.origin === "todas" ? "Todas" : expansion.origin === "yampa" ? "Yampa" : "4blue",
+            scenario: expansion.scenario, rampMonths: expansion.rampMonths, clients: clients.length,
+            baseMrr: plans.reduce((a, p) => a + p.mrr, 0), plans,
+            projections: expansion.tracks.map((t) => projectTrack(clients, t, catalog)),
+          };
+        } catch {
+          expansionFailed = true;
+        }
+      }
+
+      const now = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+      const sheets = buildPlanningSheets({
+        year: 2027, target: draft.target, settings, rows: yearRows, sellers: enabled, hires,
+        quotaView: annualQuotaView(yearRows, enabled, quotas.data, sellerHistory.byMonth, currentMonth, settings.quotaWindowMonths ?? 6, {}, hires, settings.hireQuotas),
+        assumptions: buildAssumptionCatalog({ draft, ...assumptionContext }),
+        expansion: expansionExport, unsavedAssumptions: !!edits, generatedAt: now,
+      });
+      const { data, error } = await supabase.functions.invoke("planning-sheets-export", {
+        body: { title: `Planejamento Comercial 2027 — ${now}`, sheets },
+      });
+      if (error) {
+        const details = error instanceof FunctionsHttpError ? await error.context.text() : error.message;
+        console.error("planning-sheets-export failed:", details);
+        let message = "Não foi possível criar a planilha no Google Sheets.";
+        try { const parsed = JSON.parse(details); if (parsed?.error === "forbidden") message = "Seu perfil não tem permissão para exportar o planejamento."; else if (parsed?.status) message += ` (Google respondeu ${parsed.status})`; } catch { /* resposta não é JSON */ }
+        throw new Error(message);
+      }
+      const url = String(data?.url || "");
+      if (!url) throw new Error("O Google Sheets não devolveu o endereço da planilha.");
+      setSheetUrl(url);
+      toast.success(expansionFailed ? "Planilha criada, sem a aba Potencial da Base (dados indisponíveis)." : "Planilha criada no Google Sheets.", {
+        action: { label: "Abrir planilha", onClick: () => window.open(url, "_blank", "noopener") },
+      });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível exportar o planejamento.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const [customPct, setCustomPct] = useState("");
   const lastRealizedLabel = plan.lastRealizedMonth
     ? `${plan.lastRealizedMonth.yearMonth}: ${fmtBRL(plan.lastRealizedMonth.totalMrr)}`
@@ -148,6 +242,26 @@ export default function CommercialPlanningPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            {canExportSheets && (
+              <>
+                {sheetUrl && (
+                  <Button asChild size="sm" variant="link">
+                    <a href={sheetUrl} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4 mr-1" />Abrir última planilha</a>
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="mr-3"
+                  onClick={exportToSheets}
+                  disabled={exporting || !topDownActive || plan.loading || annual.query.isLoading}
+                  title={topDownActive ? "Cria uma planilha nova com todas as abas do planejamento" : "Aplique o Top-down para exportar o planejamento"}
+                >
+                  {exporting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Sheet className="h-4 w-4 mr-2" />}
+                  {exporting ? "Criando planilha..." : "Exportar para Google Sheets"}
+                </Button>
+              </>
+            )}
             <span className="text-xs text-muted-foreground mr-1">Cenário:</span>
             {SCENARIO_PRESETS.map((p) => (
               <Button
@@ -205,17 +319,7 @@ export default function CommercialPlanningPage() {
             ) : (
               <AssumptionsPanel
                 draft={draft}
-                context={{
-                  activeSellerCount: plan.sellers.length,
-                  scenarioPct: growthPct,
-                  baselinePct: plan.baselines.length ? growthPctForMonth(plan.baselines, currentMonth) : null,
-                  avgChurn: plan.avgChurn,
-                  lastOfficialMrr: plan.lastRealizedMonth ? { yearMonth: plan.lastRealizedMonth.yearMonth, value: plan.lastRealizedMonth.totalMrr } : null,
-                  historyMixTotal: historyData?.sum ?? null,
-                  funnelTitle: funnel.funnels.find((f) => f.ac_group_id === funnelId)?.title || null,
-                  winRate: funnelAvg.winRate,
-                  avgTicket: funnelAvg.avgTicket,
-                }}
+                context={assumptionContext}
                 dirty={!!edits}
                 saving={annual.save.isPending}
                 canEdit={canEdit}

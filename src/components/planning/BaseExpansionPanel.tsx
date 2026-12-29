@@ -19,32 +19,30 @@ import { USAGE_TIERS, USAGE_TIER_LABEL } from "@/lib/productUsage";
 const brl = (v: number) => `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
 const SC_LABEL: Record<Scenario, string> = { pessimista: "Pessimista", realista: "Realista", otimista: "Otimista" };
 
-function useBase() {
-  return useQuery({
-    queryKey: ["base-expansion-clients"],
-    queryFn: async () => {
-      const { data, error } = await fetchAllPaged<BaseClient>(() =>
-        supabase.from("cs_portfolio").select("email, company_name, plano, mrr, tenure_days, origem_cliente")
-          .eq("is_active", true).order("email") as any);
-      if (error) throw new Error(error);
-      return data;
-    },
-  });
-}
-
-function useCatalog() {
-  return useQuery({
-    queryKey: ["base-expansion-catalog"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("pricing_versions").select("snapshot").eq("is_active", true).maybeSingle();
-      if (error) throw error;
-      const products = ((data?.snapshot as any)?.products || []) as any[];
-      return products
-        .map((p) => ({ nome: String(p.nome), preco_mensal: Number(p.preco_mensal) || 0, custo: Number(p.custo) || 0, meses: Number(p.meses) || 1 }))
-        .filter((p) => /bpo|time financeiro|consult/i.test(p.nome)) as CatalogService[];
-    },
-  });
-}
+/** Leituras compartilhadas com a exportação do planejamento (mesmo cache). */
+export const expansionBaseQuery = {
+  queryKey: ["base-expansion-clients"],
+  queryFn: async () => {
+    const { data, error } = await fetchAllPaged<BaseClient>(() =>
+      supabase.from("cs_portfolio").select("email, company_name, plano, mrr, tenure_days, origem_cliente")
+        .eq("is_active", true).order("email") as any);
+    if (error) throw new Error(error);
+    return data;
+  },
+};
+export const expansionCatalogQuery = {
+  queryKey: ["base-expansion-catalog"],
+  queryFn: async () => {
+    const { data, error } = await supabase.from("pricing_versions").select("snapshot").eq("is_active", true).maybeSingle();
+    if (error) throw error;
+    const products = ((data?.snapshot as any)?.products || []) as any[];
+    return products
+      .map((p) => ({ nome: String(p.nome), preco_mensal: Number(p.preco_mensal) || 0, custo: Number(p.custo) || 0, meses: Number(p.meses) || 1 }))
+      .filter((p) => /bpo|time financeiro|consult/i.test(p.nome)) as CatalogService[];
+  },
+};
+const useBase = () => useQuery(expansionBaseQuery);
+const useCatalog = () => useQuery(expansionCatalogQuery);
 
 interface BaseExpansionPanelProps {
   /** Premissas compartilhadas com a aba Premissas; sem elas o painel guarda os valores localmente. */

@@ -5,17 +5,20 @@ import { usageByEmail, type UsageRow } from "@/lib/productUsage";
 
 export type StoredUsageRow = UsageRow & { reference_date: string; imported_at: string };
 
+/** Mesma leitura para a tela e para exportações (cache compartilhado). */
+export const productUsageQuery = {
+  queryKey: ["cs-product-usage"],
+  staleTime: 5 * 60_000,
+  queryFn: async () => {
+    const { data, error } = await fetchAllPaged<StoredUsageRow>(() =>
+      supabase.from("cs_product_usage").select("*").order("company_id") as any);
+    if (error) throw new Error(error);
+    return { rows: data, byEmail: usageByEmail(data), referenceDate: data[0]?.reference_date ?? null };
+  },
+};
+
 export function useProductUsage() {
-  return useQuery({
-    queryKey: ["cs-product-usage"],
-    staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await fetchAllPaged<StoredUsageRow>(() =>
-        supabase.from("cs_product_usage").select("*").order("company_id") as any);
-      if (error) throw new Error(error);
-      return { rows: data, byEmail: usageByEmail(data), referenceDate: data[0]?.reference_date ?? null };
-    },
-  });
+  return useQuery(productUsageQuery);
 }
 
 export function useImportProductUsage() {

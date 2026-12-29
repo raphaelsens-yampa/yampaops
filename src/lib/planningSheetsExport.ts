@@ -1,0 +1,140 @@
+/**
+ * Abas do Planejamento Comercial para exportação (Google Sheets).
+ * Só organiza números já calculados pelos helpers do planejamento; não recalcula regras.
+ */
+import type { PlanRow } from './commercialPlan';
+import type { SellerLite } from '@/hooks/useCommercialPlan';
+import { ORIGIN_LABELS, capacityForMonth, fourBlueQuantity, headcountForMonth, originSplitForMonth, type AnnualSettings } from './commercialTopDown';
+import type { PlannedHire, QuotaMonthView } from './annualQuotas';
+import type { AssumptionItem } from './commercialAssumptions';
+import { AREA_ORIGIN_INDEXES, areaGoal, planGoalMonths, planQuantity, sellerPlanGoals } from './planGoalDistribution';
+import { PLAN_FAMILY_NAMES } from './planFamilies';
+import { sellerEffort } from './commercialEfficiency';
+import { SCENARIOS, type Scenario, type TrackProjection } from './baseExpansion';
+
+export type SheetCell = string | number | null;
+/** headerRow: índice (base 0) da linha de cabeçalho da tabela, destacada e congelada na planilha. */
+export interface SheetTab { title: string; headerRow: number; rows: SheetCell[][] }
+
+export interface ExpansionExport {
+  originLabel: string;
+  scenario: Scenario;
+  rampMonths: number;
+  clients: number;
+  baseMrr: number;
+  plans: Array<{ plano: string; clientes: number; mrr: number; ticket: number }>;
+  projections: TrackProjection[];
+}
+
+export interface PlanningExportInput {
+  year: number;
+  target: number;
+  settings: AnnualSettings;
+  /** Os 12 meses do plano Top-down do ano. */
+  rows: PlanRow[];
+  /** Vendedores ativos habilitados nas Premissas. */
+  sellers: SellerLite[];
+  hires: PlannedHire[];
+  quotaView: QuotaMonthView[];
+  assumptions: AssumptionItem[];
+  /** null = usuário sem acesso ao Potencial da Base ou dados indisponíveis. */
+  expansion: ExpansionExport | null;
+  unsavedAssumptions: boolean;
+  generatedAt: string;
+}
+
+const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const SC_LABEL: Record<Scenario, string> = { pessimista: 'Pessimista', realista: 'Realista', otimista: 'Otimista' };
+const label = (ym: string) => `${MONTHS[Number(ym.slice(5)) - 1]}/${ym.slice(2, 4)}`;
+/** MRR sempre inteiro, arredondamento universal (.5 para cima). */
+const r = (v: number | null | undefined): number | null => (v == null || !Number.isFinite(v) ? null : Math.floor(v + 0.5));
+const pct = (v: number | null | undefined): number | null => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
+const total = (list: Array<number | null | undefined>) => list.reduce<number>((a, b) => a + (b ?? 0), 0);
+
+function tab(title: string, intro: string[], header: string[], body: SheetCell[][]): SheetTab {
+  const lead: SheetCell[][] = [...intro.map((line) => [line]), ...(intro.length ? [[]] : [])];
+  return { title, headerRow: lead.length, rows: [...lead, header, ...body] };
+}
+
+export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
+  const { year, target, settings: s, rows, sellers, hires, quotaView, assumptions, expansion } = input;
+  const note = input.unsavedAssumptions ? ['Atenção: exportado com premissas alteradas e ainda não salvas.'] : [];
+  const idx = (row: PlanRow) => Number(row.yearMonth.slice(5)) - 1;
+  const splits = rows.map((row) => originSplitForMonth(s, idx(row), row.newMrrTarget || 0));
+  const names = new Map<string, string>([...sellers.map((x) => [x.id, x.name] as [string, string]), ...hires.map((h) => [h.id, h.name] as [string, string])]);
+
+  const plano = tab('Plano de MRR', [
+    `Planejamento Comercial ${year} · exportado em ${input.generatedAt}`,
+    `Meta Geral de MRR em 31/12/${year}: R$ ${r(target)!.toLocaleString('pt-BR')} — conta todos os canais (4blue, Campanhas etc.).`,
+    ...note,
+  ], ['Mês', 'MRR inicial', 'New MRR alvo', 'Churn MRR', 'Crescimento líquido', 'MRR final', 'Crescimento % a.m.'], [
+    ...rows.map((row): SheetCell[] => [label(row.yearMonth), r(row.mrrStart), r(row.newMrrTarget), r(row.churnMrrTarget), r(row.netMrrTarget), r(row.mrrEnd), pct(row.growthPct)]),
+    ['Total do ano', r(rows[0]?.mrrStart), r(total(rows.map((x) => x.newMrrTarget))), r(total(rows.map((x) => x.churnMrrTarget))), r(total(rows.map((x) => x.netMrrTarget))), r(rows[rows.length - 1]?.mrrEnd), null],
+  ]);
+
+  const qty4 = splits.map((split) => fourBlueQuantity(split[5], s.fourBlueTicket));
+  const split = tab('Split por origem', [
+    'New MRR de cada mês por origem. Mês sem campanha ou com MRR de campanha informado tem o restante redistribuído pelas outras origens.',
+    ...note,
+  ], ['Mês', 'Campanha no mês', ...ORIGIN_LABELS, 'Qtd. 4blue', 'Total New MRR'], [
+    ...rows.map((row, i): SheetCell[] => [label(row.yearMonth), (s.campaignByMonth?.[idx(row)] ?? true) ? 'Sim' : 'Não', ...splits[i].map(r), qty4[i], r(row.newMrrTarget)]),
+    ['Total do ano', null, ...ORIGIN_LABELS.map((_, o) => r(total(splits.map((x) => x[o])))), s.fourBlueTicket ? total(qty4) : null, r(total(rows.map((x) => x.newMrrTarget)))],
+  ]);
+
+  const premissas = tab('Premissas', note, ['Grupo', 'Premissa', 'Valor', 'Fonte', 'Ajustável', 'O que muda no planejamento'],
+    assumptions.map((a): SheetCell[] => [a.group, a.label, a.value, a.source, a.editable ? 'Sim' : 'Não', a.impact]));
+
+  const columns = [...sellers.map((x) => x.id), ...hires.map((h) => h.id)];
+  const cellOf = (v: QuotaMonthView, id: string) => v.cells.find((c) => c.sellerId === id);
+  const quotas = tab('Quotas por vendedor', [
+    'Quotas salvas de New MRR por vendedor. Contratações previstas entram a partir do mês de entrada; antes disso ficam vazias.',
+    ...note,
+  ], ['Mês', ...columns.map((id) => names.get(id) ?? id), 'Total distribuído', 'Alvo do plano', 'Diferença'], [
+    ...quotaView.map((v): SheetCell[] => [label(v.month), ...columns.map((id) => { const c = cellOf(v, id); return c?.available ? r(c.value) : null; }), r(v.total), v.targetKnown ? r(v.target) : null, v.targetKnown ? r(v.total - v.target) : null]),
+    ['Total do ano', ...columns.map((id) => r(total(quotaView.map((v) => { const c = cellOf(v, id); return c?.available ? c.value : 0; })))), r(total(quotaView.map((v) => v.total))), r(total(quotaView.map((v) => v.target))), r(total(quotaView.map((v) => v.total - v.target)))],
+  ]);
+
+  const goalMonths = planGoalMonths(rows, s).filter((m): m is NonNullable<typeof m> => m != null);
+  const areaNote = ['Meta da área = Novo com e sem campanha, Recuperações, Upsell e Cross-sell; a Origem 4blue fica fora. Cross-sell entra inteiro em Time Financeiro.', ...(goalMonths.length ? [] : ['Sem distribuição: informe o mix de planos nas Premissas.']), ...note];
+  const planoMes = tab('Meta por plano e mes', areaNote, ['Mês', ...PLAN_FAMILY_NAMES.flatMap((n) => [`${n} (MRR)`, `${n} (vendas)`]), 'Meta da área'], [
+    ...goalMonths.map((m): SheetCell[] => [label(m.month), ...m.plans.flatMap((v, p) => [r(v), planQuantity(v, s.planTickets?.[p])]), r(m.area)]),
+    ...(goalMonths.length ? [['Total do ano', ...PLAN_FAMILY_NAMES.flatMap((_, p): SheetCell[] => { const v = total(goalMonths.map((m) => m.plans[p])); return [r(v), planQuantity(v, s.planTickets?.[p])]; }), r(total(goalMonths.map((m) => m.area)))] as SheetCell[]] : []),
+  ]);
+  const origemPlano = tab('Meta por origem e plano', areaNote, ['Mês', 'Origem', ...PLAN_FAMILY_NAMES, 'Total'],
+    goalMonths.flatMap((m) => AREA_ORIGIN_INDEXES.map((o, i): SheetCell[] => [label(m.month), ORIGIN_LABELS[o], ...m.matrix[i].map(r), r(total(m.matrix[i]))])));
+  const vendedorMes = tab('Meta por vendedor e mes', [...areaNote, 'Cada plano é rateado pela participação do vendedor nas quotas do mês (divisão igual quando não há quota).'], ['Mês', 'Vendedor', ...PLAN_FAMILY_NAMES, 'Meta da área', 'Quota do mês'],
+    goalMonths.flatMap((m) => {
+      const cells = (quotaView.find((q) => q.month === m.month)?.cells ?? []).filter((c) => c.available).map((c) => ({ sellerId: c.sellerId, value: c.value ?? 0 }));
+      return sellerPlanGoals(m.plans, cells).map((g): SheetCell[] => [label(m.month), names.get(g.sellerId) ?? g.sellerId, ...g.plans.map(r), r(g.total), r(cells.find((c) => c.sellerId === g.sellerId)?.value)]);
+    }));
+
+  const arpa = s.commercialArpa ?? 200, conv = s.freetrialSalesPct ?? 12;
+  const equipe = tab('Equipe e esforco', [
+    `Equipe disponível = ${sellers.length} vendedores ativos habilitados + contratações já iniciadas. Capacidade por pessoa: ${s.capacity == null ? 'não informada' : `R$ ${r(s.capacity)!.toLocaleString('pt-BR')}/mês`} · produtividade ${s.rampPct}%.`,
+    `Régua por vendedor: meta da área ÷ equipe disponível, com ARPA de R$ ${r(arpa)!.toLocaleString('pt-BR')} e ${conv}% dos Freetrials virando venda. Volumes arredondados para cima.`,
+    ...note,
+  ], ['Mês', 'Equipe disponível', 'New MRR alvo', 'Capacidade da equipe', 'Cobertura %', 'Equipe necessária', 'Contratações adicionais', 'Meta da área', 'Meta por vendedor', 'Vendas / vendedor', 'Vendas / semana', 'Freetrials / dia útil'],
+    rows.map((row, i): SheetCell[] => {
+      const headcount = headcountForMonth(s, idx(row) + 1, sellers.length);
+      const c = capacityForMonth(row.newMrrTarget || 0, headcount, s.capacity, s.rampPct);
+      const area = areaGoal(splits[i]);
+      const e = sellerEffort(area, headcount, arpa, conv, row.yearMonth);
+      return [label(row.yearMonth), headcount, r(row.newMrrTarget), r(c.available), pct(c.coverage), c.required, c.gap, r(area), r(e?.perSeller), e?.sales ?? null, e?.salesPerWeek ?? null, e?.freetrialsPerDay ?? null];
+    }));
+
+  const tabs = [plano, split, premissas, quotas, planoMes, origemPlano, vendedorMes, equipe];
+  if (expansion) {
+    const scenarioCols = SCENARIOS.flatMap((sc) => [`${SC_LABEL[sc]} · contratos`, `${SC_LABEL[sc]} · MRR/mês`, `${SC_LABEL[sc]} · margem/mês`]);
+    tabs.push(tab('Potencial da Base', [
+      `Base ativa: ${expansion.clients} clientes · R$ ${r(expansion.baseMrr)!.toLocaleString('pt-BR')} de MRR · origem ${expansion.originLabel} · cenário da rampa ${SC_LABEL[expansion.scenario]} · ${expansion.rampMonths} meses de rampa.`,
+      ...note,
+    ], ['Trilha', 'Elegíveis', 'Ticket', ...scenarioCols], [
+      ...expansion.projections.map((p): SheetCell[] => [p.label, p.elegiveis, r(p.ticket), ...SCENARIOS.flatMap((sc) => [p.byScenario[sc].contratos, r(p.byScenario[sc].mrr), r(p.byScenario[sc].margemMensal)])]),
+      ['Total', total(expansion.projections.map((p) => p.elegiveis)), null, ...SCENARIOS.flatMap((sc) => [total(expansion.projections.map((p) => p.byScenario[sc].contratos)), r(total(expansion.projections.map((p) => p.byScenario[sc].mrr))), r(total(expansion.projections.map((p) => p.byScenario[sc].margemMensal)))])],
+      [],
+      ['Base ativa por plano', 'Clientes', 'MRR', 'Ticket médio'],
+      ...expansion.plans.map((p): SheetCell[] => [p.plano, p.clientes, r(p.mrr), r(p.ticket)]),
+    ]));
+  }
+  return tabs;
+}

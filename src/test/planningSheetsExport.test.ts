@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { buildPlanningSheets, type PlanningExportInput } from '@/lib/planningSheetsExport';
+import { buildAnnualPlan, type AnnualSettings } from '@/lib/commercialTopDown';
+import { annualQuotaView, plannedHires } from '@/lib/annualQuotas';
+
+const settings: AnnualSettings = {
+  enabled: true, scope: 'general', startMrr: 330000, churnMrr: 20000, weights: Array(12).fill(1),
+  shares: [20, 40, 15, 10, 5, 10], sellerIds: ['a', 'b'], capacity: 15000, rampPct: 100, fourBlueTicket: 65,
+  hiresByMonth: [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], hireQuotas: [[null, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000, 5000]],
+  campaignByMonth: [false, ...Array(11).fill(true)], campaignMrrByMonth: Array(12).fill(null),
+  planMixByMonth: Array.from({ length: 12 }, () => [30, 30, 20, 10, 10]), planTickets: [100, 200, 300, 400, 1000],
+};
+const sellers = [{ id: 'a', name: 'Izadora' }, { id: 'b', name: 'Kaique' }];
+function input(extra: Partial<PlanningExportInput> = {}): PlanningExportInput {
+  const rows = buildAnnualPlan(2027, 462000, settings);
+  const hires = plannedHires(settings);
+  return {
+    year: 2027, target: 462000, settings, rows, sellers, hires,
+    quotaView: annualQuotaView(rows, sellers, [], {}, '2027-01', 6, {}, hires, settings.hireQuotas),
+    assumptions: [{ id: 'target', group: 'Meta', label: 'Meta de MRR', value: 'R$ 462.000', source: 'Informada', editable: true, impact: 'x' }],
+    expansion: null, unsavedAssumptions: false, generatedAt: '29/12/2026', ...extra,
+  };
+}
+const byTitle = (tabs: ReturnType<typeof buildPlanningSheets>, title: string) => tabs.find((t) => t.title === title)!;
+const body = (t: ReturnType<typeof buildPlanningSheets>[number]) => t.rows.slice(t.headerRow + 1);
+
+describe('Exportação do Planejamento Comercial', () => {
+  it('gera uma aba por parte do planejamento, sem Potencial da Base quando indisponível', () => {
+    expect(buildPlanningSheets(input()).map((t) => t.title)).toEqual(['Plano de MRR', 'Split por origem', 'Premissas', 'Quotas por vendedor', 'Meta por plano e mes', 'Meta por origem e plano', 'Meta por vendedor e mes', 'Equipe e esforco']);
+  });
+  it('plano de MRR parte da base inicial e chega à meta de R$ 462.000 em dezembro', () => {
+    const rows = body(byTitle(buildPlanningSheets(input()), 'Plano de MRR'));
+    expect(rows).toHaveLength(13);
+    expect(rows[0][1]).toBe(330000);
+    expect(rows[11][5]).toBe(462000);
+    expect(rows[12][4]).toBe(132000);
+  });
+  it('mês sem campanha zera Novo · Campanha e o split conserva o New MRR do mês', () => {
+    const t = byTitle(buildPlanningSheets(input()), 'Split por origem');
+    const jan = body(t)[0];
+    expect(jan[1]).toBe('Não');
+    expect(jan[2]).toBe(0);
+    const origins = jan.slice(2, 8) as number[];
+    expect(Math.abs(origins.reduce((a, b) => a + b, 0) - (jan[9] as number))).toBeLessThanOrEqual(3);
+  });
+  it('contratação fica vazia antes do mês de entrada e aparece como coluna nas quotas', () => {
+    const t = byTitle(buildPlanningSheets(input()), 'Quotas por vendedor');
+    expect(t.rows[t.headerRow]).toEqual(['Mês', 'Izadora', 'Kaique', 'Contratação 1 · entra em Fev', 'Total distribuído', 'Alvo do plano', 'Diferença']);
+    expect(body(t)[0][3]).toBeNull();
+    expect(body(t)[1][3]).toBe(5000);
+  });
+  it('régua por vendedor usa a equipe disponível do mês', () => {
+    const rows = body(byTitle(buildPlanningSheets(input()), 'Equipe e esforco'));
+    expect(rows[0][1]).toBe(2);
+    expect(rows[1][1]).toBe(3);
+  });
+  it('inclui o Potencial da Base quando disponível e avisa sobre premissas não salvas', () => {
+    const tabs = buildPlanningSheets(input({ unsavedAssumptions: true, expansion: { originLabel: 'Yampa', scenario: 'realista', rampMonths: 6, clients: 10, baseMrr: 2000, plans: [{ plano: 'PROFIT', clientes: 10, mrr: 2000, ticket: 200 }], projections: [] } }));
+    expect(tabs[tabs.length - 1].title).toBe('Potencial da Base');
+    expect(tabs[0].rows.some((row) => String(row[0]).includes('ainda não salvas'))).toBe(true);
+  });
+});
