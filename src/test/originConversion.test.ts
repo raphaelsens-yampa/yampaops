@@ -99,4 +99,19 @@ describe('Origem vs Conversão', () => {
     expect(noHistory.leads).toBe(noHistory.sales! * 10);
     expect(noHistory.investment).toBeNull();
   });
+
+  it('CPL informado nas Premissas vale sobre a média e o investimento acompanha conversão e CPL', () => {
+    const b = campaignBenchmarks([{ name: 'A', leads: 1000, sales: 50, investment: 100000, cpl: 100 }]);
+    const rows = buildAnnualPlan(2027, 462000, settings);
+    const months = originConversionAnalysis(rows, { ...settings, campaignLeadSalesPct: 10, campaignCpl: 80 }, b).monthly.filter((row) => row.usesLeads);
+    for (const m of months) {
+      expect(m.cpl).toBe(80);
+      expect(m.leads).toBe(m.sales! * 10);
+      expect(m.investment).toBe(m.leads! * 80);
+    }
+    const noHistory = originConversionAnalysis(rows, { ...settings, campaignLeadSalesPct: 10, campaignCpl: 80 }, null).monthly.find((row) => row.usesLeads)!;
+    expect(noHistory.investment).toBe(noHistory.sales! * 10 * 80);
+    const averageCpl = originConversionAnalysis(rows, { ...settings, campaignCpl: null }, b).monthly.find((row) => row.usesLeads)!;
+    expect(averageCpl.cpl).toBe(100);
+  });
 });

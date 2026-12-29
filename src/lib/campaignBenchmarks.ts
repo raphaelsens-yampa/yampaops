@@ -44,10 +44,11 @@ export function campaignBenchmarks(points: CampaignHistoryPoint[]): CampaignBenc
   };
 }
 
-/** Premissa informada vale sobre a média do histórico; o CPL segue sempre a média. */
-export function withCampaignConversion(benchmarks: CampaignBenchmarks | null | undefined, overridePct: number | null | undefined): CampaignBenchmarks | null {
-  if (!positive(overridePct)) return benchmarks ?? null;
-  return { campaigns: 0, conversionCampaigns: 0, cpl: null, cplCampaigns: 0, ...(benchmarks ?? {}), leadConversionPct: overridePct };
+/** Conversão e CPL informados nas Premissas valem sobre as médias do histórico. */
+export function withCampaignPremises(benchmarks: CampaignBenchmarks | null | undefined, conversionPct: number | null | undefined, cpl: number | null | undefined): CampaignBenchmarks | null {
+  if (!positive(conversionPct) && !positive(cpl)) return benchmarks ?? null;
+  const base = benchmarks ?? { campaigns: 0, leadConversionPct: null, conversionCampaigns: 0, cpl: null, cplCampaigns: 0 };
+  return { ...base, leadConversionPct: positive(conversionPct) ? conversionPct : base.leadConversionPct, cpl: positive(cpl) ? cpl : base.cpl };
 }
 
 export interface CampaignEffort {

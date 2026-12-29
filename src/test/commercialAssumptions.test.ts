@@ -120,4 +120,14 @@ describe('Premissas do Planejamento Comercial', () => {
     expect(validateAnnual(462000, { ...settings, campaignLeadSalesPct: 0 })).toContain('Leads → venda');
     expect(validateAnnual(462000, { ...settings, campaignLeadSalesPct: null })).toBeNull();
   });
+
+  it('CPL alvo das campanhas vem da média do histórico e pode ser trocado', () => {
+    const history = { leadConversionPct: 6.74, campaigns: 10, cpl: 97.466, cplCampaigns: 10 };
+    const item = (s: AnnualSettings) => buildAssumptionCatalog({ ...ctx, campaignHistory: history, draft: { target: 462000, settings: s } }).find((i) => i.id === 'campaignCpl')!;
+    expect(item(settings)).toMatchObject({ value: 'R$ 97,47', source: 'Histórico', editable: true });
+    expect(item(settings).impact).toContain('média do CPL realizado de 10 campanhas do Histórico de Campanhas: R$ 97,47');
+    expect(item({ ...settings, campaignCpl: 80 })).toMatchObject({ value: 'R$ 80,00', source: 'Informada' });
+    expect(validateAnnual(462000, { ...settings, campaignCpl: 0 })).toContain('CPL');
+    expect(validateAnnual(462000, { ...settings, campaignCpl: null })).toBeNull();
+  });
 });

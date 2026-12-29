@@ -30,7 +30,12 @@ export function OriginConversionPanel({ rows, settings, benchmarks, benchmarksSt
   const campaign = analysis.origins.find((origin) => origin.usesLeads);
   const informed = settings.campaignLeadSalesPct ?? null;
   const conversion = informed ?? benchmarks?.leadConversionPct ?? null;
-  const hasBenchmarks = conversion != null && benchmarks?.cpl != null;
+  const informedCpl = settings.campaignCpl ?? null;
+  const cpl = informedCpl ?? benchmarks?.cpl ?? null;
+  const hasBenchmarks = conversion != null && cpl != null;
+  const cplText = informedCpl != null
+    ? `CPL alvo de ${money2(informedCpl)}, informado nas Premissas${benchmarks?.cpl != null ? ` (média do Histórico de Campanhas: ${money2(benchmarks.cpl)})` : ''}`
+    : `CPL alvo de ${money2(cpl)}, média do CPL realizado de ${benchmarks?.cplCampaigns ?? 0} campanhas (ajustável nas Premissas)`;
   const conversionText = informed != null
     ? `conversão Leads → venda de ${percent2(informed)}, informada nas Premissas${benchmarks?.leadConversionPct != null ? ` (média do Histórico de Campanhas: ${percent2(benchmarks.leadConversionPct)})` : ''}`
     : `conversão Leads → venda de ${percent2(conversion)}, média de ${benchmarks?.conversionCampaigns ?? 0} campanhas do Histórico de Campanhas (ajustável nas Premissas)`;
@@ -55,7 +60,7 @@ export function OriginConversionPanel({ rows, settings, benchmarks, benchmarksSt
           ].map(([label, value]) => <div key={label} className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="text-lg font-semibold tabular-nums">{value}</p></div>)}
         </div>
 
-        <p className="text-xs text-muted-foreground rounded-lg border bg-muted/20 p-3">Novo · Sem campanha usa a conversão Vendas / Freetrials das Premissas ({percent(settings.freetrialSalesPct ?? 12)}). Novo · Campanha usa Lead → venda com a conversão das Premissas e o CPL médio do Histórico de Campanhas. Recuperações, Upsell, Cross-sell e Origem Parcerias (4blue e outros) não são convertidos em volume. As taxas são referências de planejamento, não uma medição do funil.</p>
+        <p className="text-xs text-muted-foreground rounded-lg border bg-muted/20 p-3">Novo · Sem campanha usa a conversão Vendas / Freetrials das Premissas ({percent(settings.freetrialSalesPct ?? 12)}). Novo · Campanha usa Lead → venda com a conversão e o CPL alvo das Premissas, que vêm preenchidos com as médias do Histórico de Campanhas. Recuperações, Upsell, Cross-sell e Origem Parcerias (4blue e outros) não são convertidos em volume. As taxas são referências de planejamento, não uma medição do funil.</p>
 
         <section aria-label="Resumo anual por origem" className="space-y-2">
           <h3 className="font-heading font-semibold text-base">Resumo anual por origem</h3>
@@ -84,7 +89,7 @@ export function OriginConversionPanel({ rows, settings, benchmarks, benchmarksSt
             <p className="text-xs text-muted-foreground">
               {benchmarksState === 'loading' ? 'Carregando as médias do Histórico de Campanhas...'
                 : benchmarksState === 'error' ? 'Não foi possível ler o Histórico de Campanhas; leads e investimento ficam indisponíveis.'
-                : hasBenchmarks ? `Cada mês com campanha é uma campanha. ARPA de R$ ${CAMPAIGN_ARPA}; ${conversionText}; CPL médio realizado de ${money2(benchmarks!.cpl)} (${benchmarks!.cplCampaigns} campanhas), usado como CPL alvo. Investimento = Leads alvo × CPL alvo. Vendas e leads arredondados para cima.`
+                : hasBenchmarks ? `Cada mês com campanha é uma campanha. ARPA de R$ ${CAMPAIGN_ARPA}; ${conversionText}; ${cplText}. Investimento = Leads alvo × CPL alvo. Vendas e leads arredondados para cima.`
                 : 'O Histórico de Campanhas ainda não tem campanhas com leads, vendas e CPL realizados; leads e investimento ficam indisponíveis.'}
             </p>
           </div>

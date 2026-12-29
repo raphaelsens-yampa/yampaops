@@ -14,7 +14,7 @@ import { PlanMixEditor } from './PlanMixEditor';
 import { PLAN_FAMILY_NAMES } from '@/lib/planFamilies';
 import {
   ASSUMPTION_DEFAULTS, assumptionEffect, buildAssumptionCatalog, resolveExpansion,
-  type AnnualDraft, type AssumptionContext, type AssumptionItem, campaignConversionNote } from "@/lib/commercialAssumptions";
+  type AnnualDraft, type AssumptionContext, type AssumptionItem, campaignConversionNote, campaignCplNote } from "@/lib/commercialAssumptions";
 import { SCENARIOS, type OriginFilter, type Scenario } from "@/lib/baseExpansion";
 import type { SellerLite } from "@/hooks/useCommercialPlan";
 
@@ -112,6 +112,17 @@ export function AssumptionsPanel(props: Props) {
             {num(item.label, informed ?? (avg == null ? null : Math.round(avg * 100) / 100), (v) => onPatch({ campaignLeadSalesPct: v }))}
             <p className="text-xs text-muted-foreground">{campaignConversionNote(informed, context.campaignHistory)}</p>
             {informed != null && avg != null && <Button size="sm" variant="outline" onClick={() => onPatch({ campaignLeadSalesPct: null })}>Usar média do histórico</Button>}
+          </div>
+        );
+      }
+      case "campaignCpl": {
+        const avg = context.campaignHistory?.cpl;
+        const informed = s.campaignCpl;
+        return (
+          <div className="space-y-1.5 max-w-xs">
+            {num(item.label, informed ?? (avg == null ? null : Math.round(avg * 100) / 100), (v) => onPatch({ campaignCpl: v }))}
+            <p className="text-xs text-muted-foreground">{campaignCplNote(informed, context.campaignHistory)}</p>
+            {informed != null && avg != null && <Button size="sm" variant="outline" onClick={() => onPatch({ campaignCpl: null })}>Usar CPL médio do histórico</Button>}
           </div>
         );
       }

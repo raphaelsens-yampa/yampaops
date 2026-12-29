@@ -155,7 +155,7 @@ export default function CommercialPlanningPage() {
 
   const campaignBench = useCampaignBenchmarks();
   const assumptionContext = {
-    campaignHistory: campaignBench.data ? { leadConversionPct: campaignBench.data.leadConversionPct, campaigns: campaignBench.data.conversionCampaigns } : null,
+    campaignHistory: campaignBench.data ? { leadConversionPct: campaignBench.data.leadConversionPct, campaigns: campaignBench.data.conversionCampaigns, cpl: campaignBench.data.cpl, cplCampaigns: campaignBench.data.cplCampaigns } : null,
     activeSellerCount: plan.sellers.length,
     scenarioPct: growthPct,
     baselinePct: plan.baselines.length ? growthPctForMonth(plan.baselines, currentMonth) : null,
