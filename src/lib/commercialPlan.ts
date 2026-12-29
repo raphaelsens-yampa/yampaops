@@ -223,6 +223,25 @@ export function buildPlanMonths(opts: {
   });
 }
 
+/**
+ * Churn % do mês = Churn MRR ÷ MRR do fim do mês anterior.
+ * Alvo: MRR fim previsto do mês anterior; no primeiro mês, a base inicial do plano
+ * (fechamento de dezembro informado nas Premissas).
+ * Realizado: MRR fim realizado do mês anterior; sem ele, usa a mesma base prevista.
+ */
+export function churnPctByMonth(rows: PlanRow[]): Array<{ target: number | null; realized: number | null }> {
+  const ratio = (churn: number | null | undefined, base: number | null | undefined) =>
+    churn == null || base == null || !(base > 0) ? null : (churn / base) * 100;
+  return rows.map((row, i) => {
+    const prev = rows[i - 1];
+    const plannedBase = prev?.mrrEnd ?? row.mrrStart;
+    return {
+      target: ratio(row.churnMrrTarget, plannedBase),
+      realized: ratio(row.realized?.churnMrr, prev?.realized?.totalMrr ?? plannedBase),
+    };
+  });
+}
+
 /* ───────────────────────── Quotas ───────────────────────── */
 
 export interface QuotaShareRow {

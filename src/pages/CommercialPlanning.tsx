@@ -164,7 +164,9 @@ export default function CommercialPlanningPage() {
     setExporting(true);
     try {
       const settings = draft.settings;
-      const yearRows = edits ? buildAnnualPlan(2027, draft.target, settings) : rows.filter((r) => r.yearMonth.startsWith("2027-"));
+      const yearRows = edits
+        ? buildAnnualPlan(2027, draft.target, settings).map((r) => ({ ...r, realized: plan.realized.find((m) => m.yearMonth === r.yearMonth) || null }))
+        : rows.filter((r) => r.yearMonth.startsWith("2027-"));
       const quotas = await fetchAllPaged<QuotaRow>(() => supabase
         .from("commercial_plan_quotas").select("*")
         .gte("year_month", "2027-01-01").lte("year_month", "2027-12-31")

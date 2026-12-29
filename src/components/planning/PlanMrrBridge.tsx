@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Pencil } from "lucide-react";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as ReTooltip, CartesianGrid, Legend } from "recharts";
-import type { PlanRow } from "@/lib/commercialPlan";
+import { churnPctByMonth, type PlanRow } from "@/lib/commercialPlan";
 import type { CommercialPlanMonthRow } from "@/hooks/useCommercialPlan";
 
 const MONTHS_SHORT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -23,8 +23,8 @@ function monthLabel(ym: string) {
 
 const fmtBRL = (v: number | null | undefined) =>
   v == null ? "—" : `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
-const fmtInt = (v: number | null | undefined) =>
-  v == null ? "—" : Math.round(v).toLocaleString("pt-BR");
+const fmtRate = (v: number | null | undefined) =>
+  v == null ? "—" : `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 const fmtPct = (v: number | null | undefined) =>
   v == null ? "—" : `${(v * 100).toLocaleString("pt-BR", { maximumFractionDigits: 0 })}%`;
 
@@ -41,6 +41,7 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
   const [form, setForm] = useState({ newMrr: "", upsell: "", churnMrr: "", deals: "", ativos: "", notes: "" });
   const [saving, setSaving] = useState(false);
 
+  const churnPct = useMemo(() => churnPctByMonth(rows), [rows]);
   const chartData = useMemo(
     () =>
       rows.map((r) => ({
@@ -116,26 +117,26 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
                 <TableHead>Mês</TableHead>
                 <TableHead className="text-right">Taxa (a.m.)</TableHead>
                 <TableHead className="text-right">New MRR alvo</TableHead>
+                <TableHead className="text-right">Real. New MRR</TableHead>
+                <TableHead className="text-right">Atingimento</TableHead>
                 <TableHead className="text-right">Upsell alvo</TableHead>
+                <TableHead className="text-right">Real. Upsell</TableHead>
+                <TableHead className="text-right">Ating. Upsell</TableHead>
                 <TableHead className="text-right">Churn MRR alvo</TableHead>
+                <TableHead className="text-right">Real. Churn MRR</TableHead>
+                <TableHead className="text-right">Churn % alvo</TableHead>
+                <TableHead className="text-right">Real. Churn %</TableHead>
                 <TableHead className="text-right">Net MRR alvo</TableHead>
                 <TableHead className="text-right">MRR fim previsto</TableHead>
-                <TableHead className="text-right">Ativos prev.</TableHead>
-                <TableHead className="text-right">Deals alvo</TableHead>
-                <TableHead className="text-right">R. New MRR</TableHead>
-                <TableHead className="text-right">R. Upsell</TableHead>
-                <TableHead className="text-right">Ating. Upsell</TableHead>
-                <TableHead className="text-right">R. Churn MRR</TableHead>
-                <TableHead className="text-right">R. MRR fim</TableHead>
-                <TableHead className="text-right">Atingimento</TableHead>
+                <TableHead className="text-right">Real. MRR fim</TableHead>
                 {canEdit && <TableHead className="w-10" />}
               </TableRow>
             </TableHeader>
             <TableBody>
               {loading && (
-                <TableRow><TableCell colSpan={16} className="text-center text-muted-foreground">Carregando plano...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={15} className="text-center text-muted-foreground">Carregando plano...</TableCell></TableRow>
               )}
-              {!loading && rows.map((r) => {
+              {!loading && rows.map((r, i) => {
                 const isCurrent = r.yearMonth === today;
                 const past = r.yearMonth < today;
                 const achievement = r.newMrrTarget != null && r.realized?.newMrr != null
@@ -152,18 +153,18 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
                     </TableCell>
                     <TableCell className="text-right">{r.growthPct.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%</TableCell>
                     <TableCell className="text-right">{fmtBRL(r.newMrrTarget)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.upsellTarget)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.churnMrrTarget)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.netMrrTarget)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.mrrEnd)}</TableCell>
-                    <TableCell className="text-right">{fmtInt(r.ativosTarget)}</TableCell>
-                    <TableCell className="text-right">{fmtInt(r.dealsTarget)}</TableCell>
                     <TableCell className="text-right">{fmtBRL(r.realized?.newMrr)}</TableCell>
+                    <TableCell className="text-right">{fmtPct(achievement)}</TableCell>
+                    <TableCell className="text-right">{fmtBRL(r.upsellTarget)}</TableCell>
                     <TableCell className="text-right">{fmtBRL(r.realized?.upsellMrr)}</TableCell>
                     <TableCell className="text-right">{fmtPct(upsellAch)}</TableCell>
+                    <TableCell className="text-right">{fmtBRL(r.churnMrrTarget)}</TableCell>
                     <TableCell className="text-right">{fmtBRL(r.realized?.churnMrr)}</TableCell>
+                    <TableCell className="text-right">{fmtRate(churnPct[i]?.target)}</TableCell>
+                    <TableCell className="text-right">{fmtRate(churnPct[i]?.realized)}</TableCell>
+                    <TableCell className="text-right">{fmtBRL(r.netMrrTarget)}</TableCell>
+                    <TableCell className="text-right">{fmtBRL(r.mrrEnd)}</TableCell>
                     <TableCell className="text-right">{fmtBRL(r.realized?.totalMrr)}</TableCell>
-                    <TableCell className="text-right">{fmtPct(achievement)}</TableCell>
                     {canEdit && (
                       <TableCell className="text-right">
                         <Button variant="ghost" size="sm" onClick={() => openEdit(r)} aria-label={`Editar plano de ${monthLabel(r.yearMonth)}`}>
