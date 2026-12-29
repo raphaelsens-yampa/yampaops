@@ -1,5 +1,10 @@
 # Roadmap
 
+## Origem vs Conversão (29/12/2026)
+- [x] Seção própria no Planejamento Comercial com resumo anual e detalhe mensal por origem
+- [x] Aba Origem vs Conversão na exportação para Google Sheets
+- [x] 443 testes passaram; tela validou resumo anual, 24 linhas mensais e payload da exportação sem criar planilha real
+
 ## Quotas anuais e seleção de vendedores
 - [x] Visão de janeiro a dezembro com edição individual e em massa, salva em conjunto
 - [x] Eficiência somente para vendedores habilitados nas Premissas

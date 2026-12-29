@@ -22,6 +22,7 @@ import { BaseExpansionPanel } from "@/components/planning/BaseExpansionPanel";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCommercialAnnualPlan } from "@/hooks/useCommercialAnnualPlan";
 import { CommercialTopDownPanel } from "@/components/planning/CommercialTopDownPanel";
+import { OriginConversionPanel } from "@/components/planning/OriginConversionPanel";
 import { buildAnnualPlan, validateAnnual, type AnnualSettings } from "@/lib/commercialTopDown";
 import { AssumptionsPanel } from "@/components/planning/AssumptionsPanel";
 import { buildAssumptionCatalog, defaultAnnualDraft, resolveExpansion, type AnnualDraft } from "@/lib/commercialAssumptions";
@@ -121,6 +122,15 @@ export default function CommercialPlanningPage() {
     [annual.query.data?.target, savedSettings, decemberSeed, plan.avgChurn, historyData, plan.sellers],
   );
   const draft = edits ?? baseDraft;
+  const originConversionRows = useMemo(() => {
+    if (!topDownActive) return [];
+    try {
+      const source = edits ? buildAnnualPlan(2027, draft.target, draft.settings) : rows;
+      return source.filter((row) => row.yearMonth.startsWith("2027-"));
+    } catch {
+      return [];
+    }
+  }, [topDownActive, edits, draft, rows]);
   const patchDraft = (p: Partial<AnnualSettings>) =>
     setEdits((d) => { const cur = d ?? baseDraft; return { ...cur, settings: { ...cur.settings, ...p } }; });
   const expansion = resolveExpansion(draft.settings.expansion);
@@ -346,6 +356,7 @@ export default function CommercialPlanningPage() {
         ) : (
           <>
             {<CommercialTopDownPanel annual={annual} rows={rows} seed={decemberSeed} avgChurn={plan.avgChurn} sellers={plan.sellers} canEdit={canEdit} />}
+            {originConversionRows.length > 0 && <OriginConversionPanel rows={originConversionRows} settings={draft.settings} />}
             <PlanMrrBridge
               rows={rows}
               loading={plan.loading}

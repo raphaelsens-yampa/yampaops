@@ -26,7 +26,7 @@ const body = (t: ReturnType<typeof buildPlanningSheets>[number]) => t.rows.slice
 
 describe('Exportação do Planejamento Comercial', () => {
   it('gera uma aba por parte do planejamento, sem Potencial da Base quando indisponível', () => {
-    expect(buildPlanningSheets(input()).map((t) => t.title)).toEqual(['Plano de MRR', 'Split por origem', 'Premissas', 'Quotas por vendedor', 'Meta por plano e mes', 'Meta por origem e plano', 'Meta por vendedor e mes', 'Equipe e esforco']);
+    expect(buildPlanningSheets(input()).map((t) => t.title)).toEqual(['Plano de MRR', 'Split por origem', 'Origem vs Conversão', 'Premissas', 'Quotas por vendedor', 'Meta por plano e mes', 'Meta por origem e plano', 'Meta por vendedor e mes', 'Equipe e esforco']);
   });
   it('plano de MRR parte da base inicial e chega à meta de R$ 462.000 em dezembro', () => {
     const rows = body(byTitle(buildPlanningSheets(input()), 'Plano de MRR'));
@@ -69,6 +69,7 @@ describe('Exportação do Planejamento Comercial', () => {
     expect(byTitle(tabs, 'Premissas').moneyColumns).toEqual([]);
     expect(byTitle(tabs, 'Quotas por vendedor').moneyColumns).toEqual([1, 2, 3, 4, 5, 6]);
     expect(byTitle(tabs, 'Meta por plano e mes').moneyColumns).toEqual([1, 3, 5, 7, 9, 11]);
+    expect(byTitle(tabs, 'Origem vs Conversão').moneyColumns).toEqual([4]);
     expect(byTitle(tabs, 'Equipe e esforco').moneyColumns).toEqual([2, 3, 7, 8]);
     for (const t of tabs) for (const row of t.rows) for (const v of row) expect(v === null || typeof v !== 'object').toBe(true);
   });
@@ -82,6 +83,17 @@ describe('Exportação do Planejamento Comercial', () => {
     const rows = body(byTitle(buildPlanningSheets(input()), 'Equipe e esforco'));
     expect(rows[0][1]).toBe(2);
     expect(rows[1][1]).toBe(3);
+  });
+  it('exporta Origem vs Conversão com resumo anual e detalhe mensal separados', () => {
+    const t = byTitle(buildPlanningSheets(input()), 'Origem vs Conversão');
+    expect(t.rows[t.headerRow]).toEqual(['Período', 'Mês', 'Origem', 'Caminho de conversão', 'MRR alvo', '% do total', 'Conversão Vendas / Freetrials', 'Vendas estimadas', 'Freetrials', 'Freetrials / dia útil']);
+    const rows = body(t);
+    expect(rows).toHaveLength(78);
+    expect(rows[0][2]).toBe('Novo · Campanha');
+    expect(rows[0][8]).not.toBeNull();
+    expect(rows[5][2]).toBe('Origem Parcerias (4blue e outros)');
+    expect(rows[5][8]).toBeNull();
+    expect(rows[6][0]).toBe('Mensal');
   });
   it('inclui o Potencial da Base quando disponível e avisa sobre premissas não salvas', () => {
     const tabs = buildPlanningSheets(input({ unsavedAssumptions: true, expansion: { originLabel: 'Yampa', scenario: 'realista', rampMonths: 6, clients: 10, baseMrr: 2000, plans: [{ plano: 'PROFIT', clientes: 10, mrr: 2000, ticket: 200 }], projections: [] } }));

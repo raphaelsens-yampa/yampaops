@@ -11,6 +11,7 @@ import { AREA_ORIGIN_INDEXES, areaGoal, planGoalMonths, planQuantity, sellerPlan
 import { PLAN_FAMILY_NAMES } from './planFamilies';
 import { sellerEffort } from './commercialEfficiency';
 import { SCENARIOS, type Scenario, type TrackProjection } from './baseExpansion';
+import { originConversionAnalysis } from './originConversion';
 
 export type SheetCell = string | number | null;
 /** headerRow: índice (base 0) da linha de cabeçalho da tabela, destacada e congelada na planilha. */
@@ -103,6 +104,20 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
     ['Total do ano', null, ...ORIGIN_LABELS.map((_, o) => r(total(splits.map((x) => x[o])))), s.fourBlueTicket ? total(qty4) : null, r(total(rows.map((x) => x.newMrrTarget)))],
   ]);
 
+  const conversion = originConversionAnalysis(rows, s);
+  const origemConversao = tab('Origem vs Conversão', [
+    'New MRR + Upsell por origem e conversão em Freetrials. Novo · Campanha e Novo · Sem campanha usam a conversão Vendas / Freetrials das Premissas, cada um em sua própria linha.',
+    'Recuperações, Upsell, Cross-sell e Origem Parcerias (4blue e outros) não entram no cálculo de Freetrials. Volumes arredondados para cima; dias úteis de segunda a sexta, sem descontar feriados.',
+    ...note,
+  ], ['Período', 'Mês', 'Origem', 'Caminho de conversão', 'MRR alvo', '% do total', 'Conversão Vendas / Freetrials', 'Vendas estimadas', 'Freetrials', 'Freetrials / dia útil'], [
+    ...conversion.origins.map((origin): BodyCell[] => [
+      'Total do ano', null, origin.origin, origin.path, r(origin.mrr), pct(origin.sharePct), pct(origin.conversionPct), origin.sales, origin.freetrials, null,
+    ]),
+    ...conversion.monthly.map((month): BodyCell[] => [
+      'Mensal', label(month.month), month.origin, month.path, r(month.mrr), pct(month.sharePct), pct(month.conversionPct), month.sales, month.freetrials, month.freetrialsPerDay,
+    ]),
+  ]);
+
   const premissas = tab('Premissas', note, ['Grupo', 'Premissa', 'Valor', 'Fonte', 'Ajustável', 'O que muda no planejamento'],
     assumptions.map((a): BodyCell[] => [a.group, a.label, a.value, a.source, a.editable ? 'Sim' : 'Não', a.impact]));
 
@@ -144,7 +159,7 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
       return [label(row.yearMonth), headcount, r(row.newMrrTarget), r(c.available), pct(c.coverage), c.required, c.gap, r(area), r(e?.perSeller), e?.sales ?? null, e?.salesPerWeek ?? null, e?.freetrialsPerDay ?? null];
     }));
 
-  const tabs = [plano, split, premissas, quotas, planoMes, origemPlano, vendedorMes, equipe];
+  const tabs = [plano, split, origemConversao, premissas, quotas, planoMes, origemPlano, vendedorMes, equipe];
   if (expansion) {
     const scenarioCols = SCENARIOS.flatMap((sc) => [`${SC_LABEL[sc]} · contratos`, `${SC_LABEL[sc]} · MRR/mês`, `${SC_LABEL[sc]} · margem/mês`]);
     tabs.push(tab('Potencial da Base', [
