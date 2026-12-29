@@ -76,6 +76,7 @@ export function AssumptionsPanel(props: Props) {
       case "target": return num(item.label, draft.target, props.onTarget, { money: true });
       case "startMrr": return num(item.label, s.startMrr, (v) => onPatch({ startMrr: v }), { money: true });
       case "churnMrr": return num(item.label, s.churnMrr, (v) => onPatch({ churnMrr: v }), { money: true });
+      case "downsellMrr": return num(item.label, s.downsellMrr ?? 0, (v) => onPatch({ downsellMrr: Number.isNaN(v) ? 0 : v }), { money: true });
       case "weights":
         return (
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 min-w-[220px]">

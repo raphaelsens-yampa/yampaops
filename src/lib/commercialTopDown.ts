@@ -14,6 +14,8 @@ export interface AnnualSettings {
   fourBlueTicket?: number | null;
   startMrr: number;
   churnMrr: number;
+  /** Downsell MRR mensal previsto; ausente = 0. */
+  downsellMrr?: number;
   weights: number[];
   shares: number[];
   sellerIds: string[];
@@ -55,7 +57,7 @@ function campaignIssue(target: number, s: Partial<AnnualSettings>): string | nul
   const net = allocateMoney(target - s.startMrr!, annualDistributionWeights(s));
   const others = s.shares!.slice(1).reduce((a, b) => a + b, 0);
   for (let i = 0; i < 12; i++) {
-    const newMrr = (cents(net[i]) + cents(s.churnMrr!)) / 100;
+    const newMrr = (cents(net[i]) + cents(s.churnMrr!) + cents(s.downsellMrr ?? 0)) / 100;
     const active = on?.[i] ?? true, value = mrr?.[i] ?? null;
     if (active && value == null) continue;
     const campaign = active ? value! : 0;
@@ -79,6 +81,7 @@ export function validateAnnual(target: number, s: Partial<AnnualSettings> | null
   if (!Number.isFinite(target) || target <= 0) return 'Informe uma meta final positiva.';
   if (!Number.isFinite(s.startMrr) || s.startMrr <= 0 || target < s.startMrr) return 'A base inicial deve ser positiva e não superar a meta final.';
   if (!Number.isFinite(s.churnMrr) || s.churnMrr < 0) return 'Informe um Churn MRR mensal válido.';
+  if (s.downsellMrr !== undefined && (!Number.isFinite(s.downsellMrr) || s.downsellMrr < 0)) return 'Informe um Downsell MRR mensal válido.';
   if (!Array.isArray(s.weights) || s.weights.length !== 12 || s.weights.some(v => !Number.isFinite(v) || v < 0) || !s.weights.some(v => v > 0)) return 'Informe 12 pesos de sazonalidade não negativos, com pelo menos um positivo.';
   if (!Array.isArray(s.shares) || s.shares.length !== 6 || s.shares.some(v => !Number.isFinite(v) || v < 0) || Math.abs(s.shares.reduce((a,b)=>a+b,0)-100)>0.001) return 'A distribuição por origem deve somar 100%.';
   if (s.capacity !== null && (!Number.isFinite(s.capacity) || s.capacity <= 0)) return 'A capacidade por vendedor deve ser positiva ou ficar vazia.';
@@ -105,7 +108,7 @@ export function validateAnnual(target: number, s: Partial<AnnualSettings> | null
 export const roundMrr = (v: number) => Math.round(v);
 export function normalizeAnnual(s: Partial<AnnualSettings>): Partial<AnnualSettings> {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return {};
-  const normalized = {...s, ...(Array.isArray(s.shares) ? {shares:s.shares.length===5?[...s.shares,0]:s.shares}:{}), ...(s.startMrr!=null?{startMrr:roundMrr(s.startMrr)}:{}), ...(s.churnMrr!=null?{churnMrr:roundMrr(s.churnMrr)}:{}), ...(s.capacity!=null?{capacity:roundMrr(s.capacity)}:{})};
+  const normalized = {...s, ...(Array.isArray(s.shares) ? {shares:s.shares.length===5?[...s.shares,0]:s.shares}:{}), ...(s.startMrr!=null?{startMrr:roundMrr(s.startMrr)}:{}), ...(s.churnMrr!=null?{churnMrr:roundMrr(s.churnMrr)}:{}), ...(s.downsellMrr!=null?{downsellMrr:roundMrr(s.downsellMrr)}:{}), ...(s.capacity!=null?{capacity:roundMrr(s.capacity)}:{})};
   for (const key of ['weights','shares','sellerIds','campaignByMonth','campaignMrrByMonth','planMixByMonth','planTickets'] as const) if (!Array.isArray(normalized[key])) delete normalized[key];
   // Quotas de contratações que saíram do calendário são descartadas; antes do mês de entrada não há quota.
   if (Array.isArray(normalized.hireQuotas)) {
@@ -162,11 +165,12 @@ export function buildAnnualPlan(year: number, target: number, s: AnnualSettings)
   const error = validateAnnual(target,s); if(error) throw new Error(error);
   const net = allocateMoney(target-s.startMrr,annualDistributionWeights(s));
   let start = cents(s.startMrr)/100;
+  const downsell = cents(s.downsellMrr ?? 0)/100;
   return net.map((gain,i)=>{
     const end=(cents(start)+cents(gain))/100;
-    const newMrr=(cents(gain)+cents(s.churnMrr))/100;
+    const newMrr=(cents(gain)+cents(s.churnMrr)+cents(downsell))/100;
     const split=originSplitForMonth(s,i,newMrr);
-    const row: PlanRow={yearMonth:`${year}-${String(i+1).padStart(2,'0')}`,growthPct:gain/start*100,newMrrTarget:newMrr,churnMrrTarget:cents(s.churnMrr)/100,netMrrTarget:gain,mrrStart:start,mrrEnd:end,upsellTarget:split[3],ativosStart:null,ativosTarget:null,dealsTarget:null,source:'generated',realized:null};
+    const row: PlanRow={yearMonth:`${year}-${String(i+1).padStart(2,'0')}`,growthPct:gain/start*100,newMrrTarget:newMrr,churnMrrTarget:cents(s.churnMrr)/100,downsellMrrTarget:downsell,netMrrTarget:gain,mrrStart:start,mrrEnd:end,upsellTarget:split[3],ativosStart:null,ativosTarget:null,dealsTarget:null,source:'generated',realized:null};
     start=end; return row;
   });
 }

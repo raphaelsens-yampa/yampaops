@@ -7,6 +7,7 @@ import {
   buildPlanMonths,
   buildQuotaShares,
   growthPctForMonth,
+  newMrrExclUpsell,
   newMrrFromConversions,
   planWindow,
   type RealizedMonth,
@@ -200,5 +201,13 @@ describe("cobertura de pipeline", () => {
   it("averageOf ignora nulos", () => {
     expect(averageOf([1, null, 3])).toBe(2);
     expect(averageOf([])).toBeNull();
+  });
+});
+
+describe("newMrrExclUpsell", () => {
+  it("desconta o upsell do New MRR total para fechar o bridge", () => {
+    expect(newMrrExclUpsell({ newMrrTarget: 36444.44, upsellTarget: 3644.44 })).toBe(32800);
+    expect(newMrrExclUpsell({ newMrrTarget: 20000, upsellTarget: null })).toBe(20000);
+    expect(newMrrExclUpsell({ newMrrTarget: null, upsellTarget: 1000 })).toBeNull();
   });
 });

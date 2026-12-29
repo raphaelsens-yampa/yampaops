@@ -57,7 +57,18 @@ describe('Premissas do Planejamento Comercial', () => {
     expect(validateAnnual(462000, { ...settings, targetCoverage: 0 })).not.toBeNull();
     expect(validateAnnual(462000, { ...settings, quotaWindowMonths: 2.5 })).not.toBeNull();
     expect(validateAnnual(462000, { ...settings, expansion: { rampMonths: 0 } })).not.toBeNull();
+    expect(validateAnnual(462000, { ...settings, downsellMrr: -100 })).not.toBeNull();
     expect(validateAnnual(462000, { ...settings, targetCoverage: 1.5, quotaWindowMonths: 3, expansion: { rampMonths: 12 } })).toBeNull();
+  });
+
+  it('downsell mensal previsto soma nas entradas necessárias sem alterar o Net MRR nem o fechamento', () => {
+    const rows = buildAnnualPlan(2027, 462000, { ...settings, downsellMrr: 1000 });
+    expect(rows[11].mrrEnd).toBe(462000);
+    for (const r of rows) {
+      expect(r.downsellMrrTarget).toBe(1000);
+      expect((r.newMrrTarget! - r.upsellTarget!) + r.upsellTarget! - r.churnMrrTarget! - r.downsellMrrTarget!).toBeCloseTo(r.netMrrTarget!, 2);
+    }
+    expect(rows.reduce((a, r) => a + r.newMrrTarget!, 0)).toBeCloseTo(358000 + 12000, 2);
   });
 
   it('mostra o efeito do ajuste antes de salvar', () => {

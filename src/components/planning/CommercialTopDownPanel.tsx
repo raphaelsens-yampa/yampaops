@@ -61,7 +61,7 @@ export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdi
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[['Base inicial informada',money(saved.startMrr)],['Crescimento líquido',money((data?.target||0)-saved.startMrr)],['New MRR no ano',money(newTotal)],['Churn MRR no ano',money(saved.churnMrr*12)]].map(([title,value])=><div key={title} className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">{title}</p><p className="text-lg font-semibold tabular-nums">{value}</p></div>)}
         </div>
-        <p className="text-xs text-muted-foreground">Plano = base inicial + New MRR − Churn MRR. As premissas ficam salvas; não alteram as metas oficiais. Para editar a curva, use Top-down; o plano mensal anterior permanece preservado.</p>
+        <p className="text-xs text-muted-foreground">Plano = base inicial + New MRR + Upsell − Churn MRR − Downsell. As premissas ficam salvas; não alteram as metas oficiais. Para editar a curva, use Top-down; o plano mensal anterior permanece preservado.</p>
         <Tabs defaultValue="origens"><TabsList className="flex-wrap h-auto"><TabsTrigger value="origens"><GitBranch className="h-4 w-4 mr-2"/>Split por origem</TabsTrigger><TabsTrigger value="capacidade"><Users className="h-4 w-4 mr-2"/>Headcount x Capacidade</TabsTrigger></TabsList>
           <TabsContent value="origens" className="space-y-3">
             <p className="text-sm text-muted-foreground">Participação no New MRR: {ORIGIN_LABELS.map((l,i)=>`${l} ${pct(saved.shares[i])}`).join(' · ')}. Recuperações, upsell e cross-sell ficam fora das novas vendas com/sem campanha. Meses sem campanha ou com MRR de campanha informado têm o restante redistribuído pelas outras origens.</p>
@@ -84,10 +84,11 @@ export function CommercialTopDownPanel({annual,rows,seed,avgChurn,sellers,canEdi
     </CardContent>
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-w-4xl"><DialogHeader><DialogTitle>Planejamento Top-down · 2027</DialogTitle><DialogDescription>Defina as premissas do MRR Geral, contando todos os canais (4blue, Campanhas etc.). A meta anual permanece separada das metas oficiais.</DialogDescription></DialogHeader>
       {form&&<div className="space-y-5">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <NumberField label="MRR final em 31/12/2027 (R$)" value={target} onChange={setTarget}/>
           <NumberField label="MRR inicial em 01/01/2027 (R$)" value={form.startMrr} onChange={v=>patch({startMrr:v})}/>
           <NumberField label="Churn MRR mensal previsto (R$)" value={form.churnMrr} onChange={v=>patch({churnMrr:v})}/>
+          <NumberField label="Downsell MRR mensal previsto (R$)" value={form.downsellMrr ?? 0} onChange={v=>patch({downsellMrr:Number.isNaN(v)?0:v})}/>
         </div>
         <p className="text-xs text-muted-foreground">Base Geral sugerida: projeção de dezembro do plano atual ({money(seed)}), ainda não é fechamento oficial de 2026. Churn sugerido: média dos últimos 3 meses fechados. Revise antes de aplicar.</p>
         <div><h3 className="font-semibold mb-2">Sazonalidade do crescimento líquido</h3><p className="text-xs text-muted-foreground mb-2">Pesos relativos combinados com a equipe disponível em cada mês. Com a mesma equipe, peso 2 recebe o dobro; peso 0 cobre só o churn. A meta anual permanece igual.</p><div className="grid grid-cols-4 sm:grid-cols-6 gap-2">{MONTHS.map((m,i)=><NumberField key={m} label={`Peso ${m}`} value={form.weights[i]} onChange={v=>patch({weights:form.weights.map((w,j)=>i===j?v:w)})}/>)}</div></div>

@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Pencil } from "lucide-react";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as ReTooltip, CartesianGrid, Legend } from "recharts";
-import { churnPctByMonth, type PlanRow } from "@/lib/commercialPlan";
+import { churnPctByMonth, newMrrExclUpsell, type PlanRow } from "@/lib/commercialPlan";
 import type { CommercialPlanMonthRow } from "@/hooks/useCommercialPlan";
 
 const MONTHS_SHORT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -91,8 +91,8 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
         <div>
           <h3 className="font-heading font-semibold text-base">Plano de MRR (bridge mensal)</h3>
           <p className="text-sm text-muted-foreground">
-            New MRR, Churn MRR e MRR previsto por mês. Meses sem cadastro manual seguem a base de
-            crescimento cadastrada; meses fechados ancoram no realizado oficial (Metabase).
+            New MRR (sem Upsell), Upsell, Churn MRR, Downsell e MRR previsto por mês.
+            Net MRR = New MRR + Upsell − Churn MRR − Downsell. Meses fechados ancoram no realizado oficial (Metabase).
           </p>
         </div>
 
@@ -126,6 +126,8 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
                 <TableHead className="text-right">Real. Churn MRR</TableHead>
                 <TableHead className="text-right">Churn % alvo</TableHead>
                 <TableHead className="text-right">Real. Churn %</TableHead>
+                <TableHead className="text-right">Downsell alvo</TableHead>
+                <TableHead className="text-right">Real. Downsell</TableHead>
                 <TableHead className="text-right">Net MRR alvo</TableHead>
                 <TableHead className="text-right">MRR fim previsto</TableHead>
                 <TableHead className="text-right">Real. MRR fim</TableHead>
@@ -134,13 +136,14 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
             </TableHeader>
             <TableBody>
               {loading && (
-                <TableRow><TableCell colSpan={15} className="text-center text-muted-foreground">Carregando plano...</TableCell></TableRow>
+                <TableRow><TableCell colSpan={canEdit ? 18 : 17} className="text-center text-muted-foreground">Carregando plano...</TableCell></TableRow>
               )}
               {!loading && rows.map((r, i) => {
                 const isCurrent = r.yearMonth === today;
                 const past = r.yearMonth < today;
-                const achievement = r.newMrrTarget != null && r.realized?.newMrr != null
-                  ? r.realized.newMrr / r.newMrrTarget
+                const newMrrTarget = newMrrExclUpsell(r);
+                const achievement = newMrrTarget && r.realized?.newMrr != null
+                  ? r.realized.newMrr / newMrrTarget
                   : null;
                 const upsellAch = r.upsellTarget && r.realized?.upsellMrr != null
                   ? r.realized.upsellMrr / r.upsellTarget
@@ -152,7 +155,7 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
                       {isCurrent && <Badge variant="outline" className="ml-2">vigente</Badge>}
                     </TableCell>
                     <TableCell className="text-right">{r.growthPct.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.newMrrTarget)}</TableCell>
+                    <TableCell className="text-right">{fmtBRL(newMrrTarget)}</TableCell>
                     <TableCell className="text-right">{fmtBRL(r.realized?.newMrr)}</TableCell>
                     <TableCell className="text-right">{fmtPct(achievement)}</TableCell>
                     <TableCell className="text-right">{fmtBRL(r.upsellTarget)}</TableCell>
@@ -162,6 +165,8 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
                     <TableCell className="text-right">{fmtBRL(r.realized?.churnMrr)}</TableCell>
                     <TableCell className="text-right">{fmtRate(churnPct[i]?.target)}</TableCell>
                     <TableCell className="text-right">{fmtRate(churnPct[i]?.realized)}</TableCell>
+                    <TableCell className="text-right">{fmtBRL(r.downsellMrrTarget)}</TableCell>
+                    <TableCell className="text-right">{fmtBRL(r.realized?.downsellMrr)}</TableCell>
                     <TableCell className="text-right">{fmtBRL(r.netMrrTarget)}</TableCell>
                     <TableCell className="text-right">{fmtBRL(r.mrrEnd)}</TableCell>
                     <TableCell className="text-right">{fmtBRL(r.realized?.totalMrr)}</TableCell>

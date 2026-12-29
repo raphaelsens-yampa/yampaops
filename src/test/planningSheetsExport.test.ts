@@ -32,21 +32,27 @@ describe('Exportação do Planejamento Comercial', () => {
     const rows = body(byTitle(buildPlanningSheets(input()), 'Plano de MRR'));
     expect(rows).toHaveLength(13);
     expect(rows[0][1]).toBe(330000);
-    expect(rows[11][14]).toBe(462000);
-    expect(rows[12][13]).toBe(132000);
+    expect(rows[11][16]).toBe(462000);
+    expect(rows[12][15]).toBe(132000);
   });
-  it('plano de MRR mostra cada realizado ao lado da meta, sem Ativos prev. nem Deals alvo', () => {
-    const t = byTitle(buildPlanningSheets(input()), 'Plano de MRR');
-    expect(t.rows[t.headerRow]).toEqual(['Mês', 'MRR inicial', 'Taxa % a.m.', 'New MRR alvo', 'Real. New MRR', 'Atingimento %', 'Upsell alvo', 'Real. Upsell', 'Ating. Upsell %', 'Churn MRR alvo', 'Real. Churn MRR', 'Churn % alvo', 'Real. Churn %', 'Net MRR alvo', 'MRR fim previsto', 'Real. MRR fim']);
+  it('plano de MRR separa New MRR do Upsell, inclui Downsell e fecha Net MRR = New + Upsell − Churn − Downsell', () => {
+    const withDownsell = { ...settings, downsellMrr: 1000 };
+    const rows = buildAnnualPlan(2027, 462000, withDownsell);
+    const t = byTitle(buildPlanningSheets(input({ settings: withDownsell, rows })), 'Plano de MRR');
+    expect(t.rows[t.headerRow]).toEqual(['Mês', 'MRR inicial', 'Taxa % a.m.', 'New MRR alvo', 'Real. New MRR', 'Atingimento %', 'Upsell alvo', 'Real. Upsell', 'Ating. Upsell %', 'Churn MRR alvo', 'Real. Churn MRR', 'Churn % alvo', 'Real. Churn %', 'Downsell alvo', 'Real. Downsell', 'Net MRR alvo', 'MRR fim previsto', 'Real. MRR fim']);
+    const jan = body(t)[0];
+    expect(jan[13]).toBe(1000);
+    expect((jan[3] as number) + (jan[6] as number) - (jan[9] as number) - (jan[13] as number)).toBe(jan[15]);
   });
   it('Churn % alvo de janeiro usa o fechamento de dezembro das Premissas; os demais, o MRR fim previsto do mês anterior', () => {
     const base = input();
-    const realized = { yearMonth: '2027-01', newMrr: 30000, churnMrr: 16500, netMrr: 13500, upsellMrr: null, totalMrr: 343500, ativos: null };
+    const realized = { yearMonth: '2027-01', newMrr: 30000, churnMrr: 16500, downsellMrr: 500, netMrr: 13000, upsellMrr: null, totalMrr: 343500, ativos: null };
     const rows = body(byTitle(buildPlanningSheets({ ...base, rows: base.rows.map((x, i) => (i === 0 ? { ...x, realized } : x)) }), 'Plano de MRR'));
     expect(rows[0][11]).toBe(6.06); // 20.000 ÷ 330.000
     expect(rows[1][11]).toBe(Math.round((20000 / base.rows[0].mrrEnd!) * 10000) / 100);
     expect(rows[0][12]).toBe(5); // 16.500 ÷ 330.000
     expect(rows[0][4]).toBe(30000);
+    expect(rows[0][14]).toBe(500);
   });
   it('mês sem campanha zera Novo · Campanha e o split conserva o New MRR do mês', () => {
     const t = byTitle(buildPlanningSheets(input()), 'Split por origem');
@@ -58,7 +64,7 @@ describe('Exportação do Planejamento Comercial', () => {
   });
   it('marca como moeda só as colunas de dinheiro (MRR), nunca percentuais, quantidades ou textos', () => {
     const tabs = buildPlanningSheets(input());
-    expect(byTitle(tabs, 'Plano de MRR').moneyColumns).toEqual([1, 3, 6, 9, 13, 14]);
+    expect(byTitle(tabs, 'Plano de MRR').moneyColumns).toEqual([1, 3, 6, 9, 13, 15, 16]);
     expect(byTitle(tabs, 'Split por origem').moneyColumns).toEqual([2, 3, 4, 5, 6, 7, 9]);
     expect(byTitle(tabs, 'Premissas').moneyColumns).toEqual([]);
     expect(byTitle(tabs, 'Quotas por vendedor').moneyColumns).toEqual([1, 2, 3, 4, 5, 6]);

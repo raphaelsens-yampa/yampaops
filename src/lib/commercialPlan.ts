@@ -19,11 +19,15 @@
 
 export interface RealizedMonth {
   yearMonth: string; // "YYYY-MM"
+  /** Novas vendas + recuperados (sem Upsell). */
   newMrr: number | null;
+  /** Churn de cancelamentos (sem Downsell). */
   churnMrr: number | null;
   netMrr: number | null;
-  /** Upsell (parte do New MRR). */
+  /** Upsell separado do New MRR. */
   upsellMrr?: number | null;
+  /** Downsell separado do Churn MRR. */
+  downsellMrr?: number | null;
   totalMrr: number | null;
   ativos: number | null;
 }
@@ -45,11 +49,14 @@ export interface PlanRow {
   yearMonth: string;
   /** % a.m. aplicada na geração (informativo). */
   growthPct: number;
+  /** Total de entradas do mês (inclui Upsell; base do split, capacidade e quotas). */
   newMrrTarget: number | null;
   churnMrrTarget: number | null;
-  /** Meta de Upsell cadastrada (parte do New MRR); null = sem meta. */
+  /** Meta de Downsell MRR do mês; null quando não informada. */
+  downsellMrrTarget?: number | null;
+  /** Meta de Upsell cadastrada; null = sem meta. */
   upsellTarget: number | null;
-  /** New MRR alvo − Churn MRR alvo. */
+  /** Entradas (New MRR + Upsell) − Saídas (Churn MRR + Downsell). */
   netMrrTarget: number | null;
   mrrStart: number | null;
   mrrEnd: number | null;
@@ -210,6 +217,7 @@ export function buildPlanMonths(opts: {
       growthPct: g,
       newMrrTarget: newTarget,
       churnMrrTarget: churnTarget,
+      downsellMrrTarget: null,
       upsellTarget: num(ov?.target_upsell_mrr),
       netMrrTarget: newTarget != null && churnTarget != null ? newTarget - churnTarget : null,
       mrrStart,
@@ -240,6 +248,13 @@ export function churnPctByMonth(rows: PlanRow[]): Array<{ target: number | null;
       realized: ratio(row.realized?.churnMrr, prev?.realized?.totalMrr ?? plannedBase),
     };
   });
+}
+
+/** New MRR do Plano de MRR separado do Upsell (New MRR + Upsell − Churn − Downsell = Net MRR). */
+export function newMrrExclUpsell(row: Pick<PlanRow, "newMrrTarget" | "upsellTarget">): number | null {
+  if (row.newMrrTarget == null) return null;
+  if (row.upsellTarget == null) return row.newMrrTarget;
+  return Math.round((row.newMrrTarget - row.upsellTarget) * 100) / 100;
 }
 
 /* ───────────────────────── Quotas ───────────────────────── */

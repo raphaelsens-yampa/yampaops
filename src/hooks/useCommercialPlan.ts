@@ -50,7 +50,7 @@ const REALIZED_METRICS = new Set([
 ]);
 
 interface RawMonth { ym: string; m: Record<string, number> }
-interface FourBlueMonth { newMrr: number; upsellMrr: number; churnMrr: number; totalMrr: number; ativos: number }
+interface FourBlueMonth { newMrr: number; upsellMrr: number; churnMrr: number; downsellMrr: number; totalMrr: number; ativos: number }
 
 function toNum(v: unknown): number | null {
   if (v === null || v === undefined) return null;
@@ -131,13 +131,14 @@ export function useCommercialPlan(include4blue = true) {
     for (const r of (originRows as any[]) || []) {
       if (String(r.origem || "").toLowerCase() !== "4blue") continue;
       const ym = String(r.year_month || "").slice(0, 7);
-      const e = fb.get(ym) || { newMrr: 0, upsellMrr: 0, churnMrr: 0, totalMrr: 0, ativos: 0 };
+      const e = fb.get(ym) || { newMrr: 0, upsellMrr: 0, churnMrr: 0, downsellMrr: 0, totalMrr: 0, ativos: 0 };
       const mrr = Number(r.mrr || 0), qtd = Number(r.qtd || 0);
       const cls = String(r.classificacao || "").toLowerCase();
       const status = String(r.status || "").toLowerCase();
       if (r.kind === "flow") {
-        if (["novo pagante", "recuperado", "upsell"].includes(cls)) { e.newMrr += mrr; if (cls === "upsell") e.upsellMrr += mrr; }
-        else if (cls === "downsell") e.churnMrr += mrr;
+        if (["novo pagante", "recuperado"].includes(cls)) e.newMrr += mrr;
+        else if (cls === "upsell") e.upsellMrr += mrr;
+        else if (cls === "downsell") e.downsellMrr += mrr;
       } else if (r.kind === "stock") {
         if (status === "ativo") { e.totalMrr += mrr; e.ativos += qtd; }
         else if (status === "cancelado") e.churnMrr += mrr;
@@ -197,23 +198,27 @@ export function useCommercialPlan(include4blue = true) {
     setQuotaRows(data);
   }, []);
 
-  // New MRR = novas vendas + recuperados + upsell; Churn MRR = churn + downsell.
+  // New MRR = novas vendas + recuperados (sem upsell); Churn MRR = cancelamentos (sem downsell).
   // Sem 4blue (padrão), desconta a parcela 4blue de cada mês.
   const realized = useMemo<RealizedMonth[]>(() => rawRealized.map(({ ym, m }) => {
     const has = (k: string) => m[k] !== undefined;
     const b = include4blue ? null : fourBlue.get(ym);
     const sub = (v: number | null, x?: number) => (v == null ? null : v - (x || 0));
-    const newMrr = has("new_mrr") ? (m.new_mrr || 0) + (m.recuperados_mrr || 0) + (m.upsell_mrr || 0) : null;
-    const churnMrr = has("churn_mrr") ? (m.churn_mrr || 0) + (m.downsell_mrr || 0) : null;
+    const newMrr = has("new_mrr") ? (m.new_mrr || 0) + (m.recuperados_mrr || 0) : null;
+    const upsellMrr = has("upsell_mrr") ? (m.upsell_mrr || 0) : null;
+    const churnMrr = has("churn_mrr") ? (m.churn_mrr || 0) : null;
+    const downsellMrr = has("downsell_mrr") ? (m.downsell_mrr || 0) : null;
     const totalMrr = has("total_mrr") ? m.total_mrr : null;
     const ativos = has("ativos_pagantes") ? m.ativos_pagantes : null;
-    const n = sub(newMrr, b?.newMrr), c = sub(churnMrr, b?.churnMrr);
+    const n = sub(newMrr, b?.newMrr), u = sub(upsellMrr, b?.upsellMrr);
+    const c = sub(churnMrr, b?.churnMrr), d = sub(downsellMrr, b?.downsellMrr);
     return {
       yearMonth: ym,
       newMrr: n,
       churnMrr: c,
-      netMrr: n != null && c != null ? n - c : null,
-      upsellMrr: has("upsell_mrr") ? sub(m.upsell_mrr || 0, b?.upsellMrr) : null,
+      netMrr: n != null && c != null ? n + (u || 0) - c - (d || 0) : null,
+      upsellMrr: u,
+      downsellMrr: d,
       totalMrr: sub(totalMrr, b?.totalMrr),
       ativos: sub(ativos, b?.ativos),
     };
