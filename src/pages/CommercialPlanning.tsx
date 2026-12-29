@@ -29,6 +29,7 @@ import { buildAssumptionCatalog, defaultAnnualDraft, resolveExpansion, type Annu
 import { useQueryClient } from "@tanstack/react-query";
 import { FunctionsHttpError } from "@supabase/supabase-js";
 import { ExternalLink, Loader2, Sheet } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPaged } from "@/lib/supabasePaged";
 import type { QuotaRow } from "@/hooks/useCommercialPlan";
@@ -172,8 +173,37 @@ export default function CommercialPlanningPage() {
   const canExportSheets = canView("planning_sheets_export");
   const [exporting, setExporting] = useState(false);
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
-  async function exportToSheets() {
+  /** Sempre pergunta: atualizar a planilha atual da pasta ou gerar uma nova. */
+  const [exportChoice, setExportChoice] = useState<{ current: { name: string; url: string; modifiedTime: string | null } | null } | null>(null);
+  const exportError = async (error: unknown) => {
+    const details = error instanceof FunctionsHttpError ? await error.context.text() : error instanceof Error ? error.message : String(error);
+    console.error("planning-sheets-export failed:", details);
+    let message = "Não foi possível exportar para o Google Sheets.";
+    try {
+      const parsed = JSON.parse(details);
+      if (parsed?.error === "forbidden") message = "Seu perfil não tem permissão para exportar o planejamento.";
+      else if (parsed?.error === "no_current_sheet") message = "A planilha atual não está mais na pasta. Gere uma nova.";
+      else if (parsed?.status) message += ` (${parsed.service || "Google"} respondeu ${parsed.status})`;
+    } catch { /* resposta não é JSON */ }
+    return new Error(message);
+  };
+  async function askExport() {
     if (!canExportSheets || !topDownActive || exporting) return;
+    setExporting(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("planning-sheets-export", { body: { action: "lookup" } });
+      if (error) throw await exportError(error);
+      if (data?.current?.url) setSheetUrl(String(data.current.url));
+      setExportChoice({ current: data?.current ?? null });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível consultar a pasta do Google Drive.");
+    } finally {
+      setExporting(false);
+    }
+  }
+  async function exportToSheets(mode: "new" | "update") {
+    if (!canExportSheets || !topDownActive || exporting) return;
+    setExportChoice(null);
     setExporting(true);
     try {
       const settings = draft.settings;
@@ -222,19 +252,14 @@ export default function CommercialPlanningPage() {
         expansion: expansionExport, campaignBenchmarks: benchmarks, unsavedAssumptions: !!edits, generatedAt: now,
       });
       const { data, error } = await supabase.functions.invoke("planning-sheets-export", {
-        body: { title: `Planejamento Comercial 2027 — ${now}`, sheets },
+        body: { action: "export", mode, title: `Planejamento Comercial 2027 — ${now}`, sheets },
       });
-      if (error) {
-        const details = error instanceof FunctionsHttpError ? await error.context.text() : error.message;
-        console.error("planning-sheets-export failed:", details);
-        let message = "Não foi possível criar a planilha no Google Sheets.";
-        try { const parsed = JSON.parse(details); if (parsed?.error === "forbidden") message = "Seu perfil não tem permissão para exportar o planejamento."; else if (parsed?.status) message += ` (Google respondeu ${parsed.status})`; } catch { /* resposta não é JSON */ }
-        throw new Error(message);
-      }
+      if (error) throw await exportError(error);
       const url = String(data?.url || "");
       if (!url) throw new Error("O Google Sheets não devolveu o endereço da planilha.");
       setSheetUrl(url);
-      toast.success(expansionFailed ? "Planilha criada, sem a aba Potencial da Base (dados indisponíveis)." : benchmarksFailed ? "Planilha criada, sem leads e investimento de campanha (histórico indisponível)." : "Planilha criada no Google Sheets.", {
+      const done = mode === "update" ? "Planilha atualizada" : "Planilha nova criada";
+      toast.success(expansionFailed ? `${done}, sem a aba Potencial da Base (dados indisponíveis).` : benchmarksFailed ? `${done}, sem leads e investimento de campanha (histórico indisponível).` : `${done} no Google Sheets.`, {
         action: { label: "Abrir planilha", onClick: () => window.open(url, "_blank", "noopener") },
       });
     } catch (e) {
@@ -251,6 +276,29 @@ export default function CommercialPlanningPage() {
 
   return (
     <Layout>
+      <Dialog open={!!exportChoice} onOpenChange={(open) => { if (!open) setExportChoice(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Exportar para Google Sheets</DialogTitle>
+            <DialogDescription>Deseja atualizar a planilha atual ou gerar uma nova? As duas ficam na pasta do planejamento no Google Drive.</DialogDescription>
+          </DialogHeader>
+          {exportChoice?.current ? (
+            <p className="text-sm">
+              Planilha atual:{" "}
+              <a className="text-primary underline" href={exportChoice.current.url} target="_blank" rel="noopener noreferrer">{exportChoice.current.name}</a>
+              {exportChoice.current.modifiedTime && <span className="text-muted-foreground"> · alterada em {new Date(exportChoice.current.modifiedTime).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}</span>}
+              <span className="block text-xs text-muted-foreground mt-1">Atualizar mantém o mesmo link e substitui o conteúdo das abas do planejamento.</span>
+            </p>
+          ) : (
+            <p className="text-sm text-muted-foreground">Ainda não há planilha deste planejamento na pasta; só é possível gerar uma nova.</p>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" onClick={() => setExportChoice(null)}>Cancelar</Button>
+            <Button variant="outline" onClick={() => exportToSheets("new")}>Gerar uma nova</Button>
+            <Button disabled={!exportChoice?.current} onClick={() => exportToSheets("update")}>Atualizar a planilha atual</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <div className="p-4 md:p-6 space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -272,12 +320,12 @@ export default function CommercialPlanningPage() {
                   size="sm"
                   variant="outline"
                   className="mr-3"
-                  onClick={exportToSheets}
+                  onClick={askExport}
                   disabled={exporting || !topDownActive || plan.loading || annual.query.isLoading}
-                  title={topDownActive ? "Cria uma planilha nova com todas as abas do planejamento" : "Aplique o Top-down para exportar o planejamento"}
+                  title={topDownActive ? "Atualiza a planilha atual ou gera uma nova na pasta do Google Drive" : "Aplique o Top-down para exportar o planejamento"}
                 >
                   {exporting ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Sheet className="h-4 w-4 mr-2" />}
-                  {exporting ? "Criando planilha..." : "Exportar para Google Sheets"}
+                  {exporting ? "Exportando..." : "Exportar para Google Sheets"}
                 </Button>
               </>
             )}

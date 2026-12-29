@@ -17,7 +17,8 @@ import { CAMPAIGN_ARPA, type CampaignBenchmarks } from './campaignBenchmarks';
 export type SheetCell = string | number | null;
 /** headerRow: índice (base 0) da linha de cabeçalho da tabela, destacada e congelada na planilha. */
 /** moneyColumns: colunas (base 0) com valores em dinheiro, formatadas como moeda sem centavos. */
-export interface SheetTab { title: string; headerRow: number; moneyColumns: number[]; rows: SheetCell[][] }
+/** totalRows: linhas (base 0) de totais, destacadas em cinza com letra preta em negrito. */
+export interface SheetTab { title: string; headerRow: number; moneyColumns: number[]; totalRows: number[]; rows: SheetCell[][] }
 /** Valor em dinheiro: marca a coluna como moeda na planilha. */
 interface Money { money: number }
 type BodyCell = SheetCell | Money;
@@ -61,10 +62,14 @@ const r = (v: number | null | undefined): Money | null => { const n = int(v); re
 const pct = (v: number | null | undefined): number | null => (v == null || !Number.isFinite(v) ? null : Math.round(v * 100) / 100);
 const total = (list: Array<number | null | undefined>) => list.reduce<number>((a, b) => a + (b ?? 0), 0);
 
+const isTotalLabel = (v: BodyCell | undefined) => typeof v === 'string' && /^Total\b/.test(v);
+const average = (list: Array<number | null | undefined>) => { const v = list.filter((x): x is number => x != null && Number.isFinite(x)); return v.length ? pct(total(v) / v.length) : null; };
+
 function tab(title: string, intro: string[], header: string[], body: BodyCell[][]): SheetTab {
   const lead: SheetCell[][] = [...intro.map((line) => [line]), ...(intro.length ? [[]] : [])];
   const moneyColumns = header.map((_, col) => col).filter((col) => body.some((row) => isMoney(row[col])));
-  return { title, headerRow: lead.length, moneyColumns, rows: [...lead, header, ...body.map((row) => row.map((v): SheetCell => (isMoney(v) ? v.money : (v as SheetCell))))] };
+  const totalRows = body.map((row, i) => (isTotalLabel(row[0]) ? lead.length + 1 + i : -1)).filter((i) => i >= 0);
+  return { title, headerRow: lead.length, moneyColumns, totalRows, rows: [...lead, header, ...body.map((row) => row.map((v): SheetCell => (isMoney(v) ? v.money : (v as SheetCell))))] };
 }
 
 export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
@@ -82,7 +87,7 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
     `Planejamento Comercial ${year} · exportado em ${input.generatedAt}`,
     `Meta Geral de MRR em 31/12/${year}: R$ ${int(target)!.toLocaleString('pt-BR')} — conta todos os canais (4blue, Campanhas etc.).`,
     ...note,
-    'New MRR está separado do Upsell: Net MRR = New MRR + Upsell − Churn MRR − Downsell. Churn % = Churn MRR ÷ MRR do fim do mês anterior (em janeiro, o fechamento de dezembro informado nas Premissas). Atingimento = realizado ÷ alvo.',
+    'New MRR está separado do Upsell: Net MRR = New MRR + Upsell − Churn MRR − Downsell. Churn % = Churn MRR ÷ MRR do fim do mês anterior (em janeiro, o fechamento de dezembro informado nas Premissas). Atingimento = realizado ÷ alvo. Na linha de totais, Taxa % a.m. e Churn % trazem a média do ano.',
   ], ['Mês', 'MRR inicial', 'Taxa % a.m.', 'New MRR alvo', 'Real. New MRR', 'Atingimento %', 'Upsell alvo', 'Real. Upsell', 'Ating. Upsell %', 'Churn MRR alvo', 'Real. Churn MRR', 'Churn % alvo', 'Real. Churn %', 'Downsell alvo', 'Real. Downsell', 'Net MRR alvo', 'MRR fim previsto', 'Real. MRR fim'], [
     ...rows.map((row, i): BodyCell[] => {
       const newMrr = newMrrExclUpsell(row);
@@ -95,7 +100,7 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
         r(row.netMrrTarget), r(row.mrrEnd), r(row.realized?.totalMrr),
       ];
     }),
-    ['Total do ano', r(rows[0]?.mrrStart), null, r(total(rows.map(newMrrExclUpsell))), sumReal((x) => x.realized?.newMrr), null, r(total(rows.map((x) => x.upsellTarget))), sumReal((x) => x.realized?.upsellMrr), null, r(total(rows.map((x) => x.churnMrrTarget))), sumReal((x) => x.realized?.churnMrr), null, null, r(total(rows.map((x) => x.downsellMrrTarget))), sumReal((x) => x.realized?.downsellMrr), r(total(rows.map((x) => x.netMrrTarget))), r(rows[rows.length - 1]?.mrrEnd), null],
+    ['Total do ano', r(rows[0]?.mrrStart), average(rows.map((x) => x.growthPct)), r(total(rows.map(newMrrExclUpsell))), sumReal((x) => x.realized?.newMrr), null, r(total(rows.map((x) => x.upsellTarget))), sumReal((x) => x.realized?.upsellMrr), null, r(total(rows.map((x) => x.churnMrrTarget))), sumReal((x) => x.realized?.churnMrr), average(churn.map((c) => c.target)), average(churn.map((c) => c.realized)), r(total(rows.map((x) => x.downsellMrrTarget))), sumReal((x) => x.realized?.downsellMrr), r(total(rows.map((x) => x.netMrrTarget))), r(rows[rows.length - 1]?.mrrEnd), null],
   ]);
 
   const qty4 = splits.map((split) => fourBlueQuantity(split[5], s.fourBlueTicket));

@@ -106,4 +106,18 @@ describe('Exportação do Planejamento Comercial', () => {
     expect(tabs[tabs.length - 1].moneyColumns).toEqual([2, 3]);
     expect(tabs[0].rows.some((row) => String(row[0]).includes('ainda não salvas'))).toBe(true);
   });
+
+  it('marca as linhas de totais e traz a média de Taxa e Churn % no total do Plano de MRR', () => {
+    const tabs = buildPlanningSheets(input());
+    const plano = byTitle(tabs, 'Plano de MRR');
+    expect(plano.totalRows).toEqual([plano.headerRow + 13]);
+    const rows = body(plano);
+    const mean = (col: number) => Math.round((rows.slice(0, 12).reduce((a, row) => a + (row[col] as number), 0) / 12) * 100) / 100;
+    expect(rows[12][2]).toBeCloseTo(mean(2), 1);
+    expect(rows[12][11]).toBeCloseTo(mean(11), 1);
+    expect(rows[12][12]).toBeNull();
+    for (const t of tabs) for (const i of t.totalRows) expect(String(t.rows[i][0])).toMatch(/^Total/);
+    expect(byTitle(tabs, 'Split por origem').totalRows).toHaveLength(1);
+    expect(byTitle(tabs, 'Equipe e esforco').totalRows).toEqual([]);
+  });
 });
