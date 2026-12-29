@@ -133,6 +133,14 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
     ]),
   ]);
 
+  const resumoOrigem = tab('Resumo anual por origem', [
+    'Resumo anual do New MRR + Upsell por origem, com o caminho de conversão e o esforço de cada uma. O detalhe mês a mês está na aba Origem vs Conversão.',
+    ...note,
+  ], ['Origem', 'Caminho de conversão', 'MRR alvo', '% do total', 'Conversão %', 'Vendas estimadas', 'Freetrials', 'Leads alvo', 'CPL alvo', 'Investimento projetado'], [
+    ...conversion.origins.map((origin): BodyCell[] => [origin.origin, origin.path, r(origin.mrr), pct(origin.sharePct), pct(origin.conversionPct), origin.sales, origin.freetrials, origin.leads, r(origin.cpl), r(origin.investment)]),
+    ['Total do ano', null, r(conversion.totalMrr), conversion.totalMrr > 0 ? 100 : null, null, conversion.totalSales, conversion.totalFreetrials, conversion.campaignLeads, null, r(conversion.campaignInvestment)],
+  ]);
+
   const premissas = tab('Premissas', note, ['Grupo', 'Premissa', 'Valor', 'Fonte', 'Ajustável', 'O que muda no planejamento'],
     assumptions.map((a): BodyCell[] => [a.group, a.label, a.value, a.source, a.editable ? 'Sim' : 'Não', a.impact]));
 
@@ -174,7 +182,7 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
       return [label(row.yearMonth), headcount, r(row.newMrrTarget), r(c.available), pct(c.coverage), c.required, c.gap, r(area), r(e?.perSeller), e?.sales ?? null, e?.salesPerWeek ?? null, e?.freetrialsPerDay ?? null];
     }));
 
-  const tabs = [plano, split, origemConversao, premissas, quotas, planoMes, origemPlano, vendedorMes, equipe];
+  const tabs = [plano, split, resumoOrigem, origemConversao, premissas, quotas, planoMes, origemPlano, vendedorMes, equipe];
   if (expansion) {
     const scenarioCols = SCENARIOS.flatMap((sc) => [`${SC_LABEL[sc]} · contratos`, `${SC_LABEL[sc]} · MRR/mês`, `${SC_LABEL[sc]} · margem/mês`]);
     tabs.push(tab('Potencial da Base', [

@@ -26,7 +26,7 @@ const body = (t: ReturnType<typeof buildPlanningSheets>[number]) => t.rows.slice
 
 describe('Exportação do Planejamento Comercial', () => {
   it('gera uma aba por parte do planejamento, sem Potencial da Base quando indisponível', () => {
-    expect(buildPlanningSheets(input()).map((t) => t.title)).toEqual(['Plano de MRR', 'Split por origem', 'Origem vs Conversão', 'Premissas', 'Quotas por vendedor', 'Meta por plano e mes', 'Meta por origem e plano', 'Meta por vendedor e mes', 'Equipe e esforco']);
+    expect(buildPlanningSheets(input()).map((t) => t.title)).toEqual(['Plano de MRR', 'Split por origem', 'Resumo anual por origem', 'Origem vs Conversão', 'Premissas', 'Quotas por vendedor', 'Meta por plano e mes', 'Meta por origem e plano', 'Meta por vendedor e mes', 'Equipe e esforco']);
   });
   it('plano de MRR parte da base inicial e chega à meta de R$ 462.000 em dezembro', () => {
     const rows = body(byTitle(buildPlanningSheets(input()), 'Plano de MRR'));
@@ -119,5 +119,16 @@ describe('Exportação do Planejamento Comercial', () => {
     for (const t of tabs) for (const i of t.totalRows) expect(String(t.rows[i][0])).toMatch(/^Total/);
     expect(byTitle(tabs, 'Split por origem').totalRows).toHaveLength(1);
     expect(byTitle(tabs, 'Equipe e esforco').totalRows).toEqual([]);
+  });
+
+  it('exporta o Resumo anual por origem em aba própria, com total', () => {
+    const t = byTitle(buildPlanningSheets(input({ campaignBenchmarks: { campaigns: 1, leadConversionPct: 5, conversionCampaigns: 1, cpl: 100, cplCampaigns: 1 } })), 'Resumo anual por origem');
+    expect(t.rows[t.headerRow]).toEqual(['Origem', 'Caminho de conversão', 'MRR alvo', '% do total', 'Conversão %', 'Vendas estimadas', 'Freetrials', 'Leads alvo', 'CPL alvo', 'Investimento projetado']);
+    const rows = body(t);
+    expect(rows.map((row) => row[0])).toEqual(['Novo · Campanha', 'Novo · Sem campanha', 'Recuperações', 'Upsell', 'Cross-sell', 'Origem Parcerias (4blue e outros)', 'Total do ano']);
+    expect(rows[6][2]).toBe(rows.slice(0, 6).reduce((a, row) => a + (row[2] as number), 0));
+    expect(rows[6][5]).toBe((rows[0][5] as number) + (rows[1][5] as number));
+    expect(rows[6][9]).toBe(rows[0][9]);
+    expect(t.totalRows).toEqual([t.headerRow + 7]);
   });
 });
