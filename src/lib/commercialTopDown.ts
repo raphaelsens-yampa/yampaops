@@ -38,6 +38,8 @@ export interface AnnualSettings {
   /** Referências informadas para a régua Freetrial → venda comercial. */
   commercialArpa?: number;
   freetrialSalesPct?: number;
+  /** Conversão Leads → venda das campanhas, em %. Vazio = média do Histórico de Campanhas. */
+  campaignLeadSalesPct?: number | null;
   /** Campanha no mês (janeiro a dezembro). Ausente = todos os meses com campanha. */
   campaignByMonth?: boolean[];
   /** MRR esperado com campanhas em cada mês; null = usa o percentual do split. */
@@ -99,6 +101,7 @@ export function validateAnnual(target: number, s: Partial<AnnualSettings> | null
   if (s.quotaWindowMonths != null && (!Number.isInteger(s.quotaWindowMonths) || s.quotaWindowMonths < 1 || s.quotaWindowMonths > 24)) return 'A janela de histórico das quotas deve ficar entre 1 e 24 meses.';
   if (s.commercialArpa != null && (!Number.isFinite(s.commercialArpa) || s.commercialArpa <= 0)) return 'Informe um ARPA comercial positivo.';
   if (s.freetrialSalesPct != null && (!Number.isFinite(s.freetrialSalesPct) || s.freetrialSalesPct <= 0 || s.freetrialSalesPct > 100)) return 'A conversão Vendas / Freetrials deve ficar acima de 0% e até 100%.';
+  if (s.campaignLeadSalesPct != null && (!Number.isFinite(s.campaignLeadSalesPct) || s.campaignLeadSalesPct <= 0 || s.campaignLeadSalesPct > 100)) return 'A conversão Leads → venda das campanhas deve ficar acima de 0% e até 100%; use a média do histórico se não quiser informar.';
   const extra = campaignIssue(target, s) ?? planMixIssue(s);
   if (extra) return extra;
   const ramp = s.expansion?.rampMonths;

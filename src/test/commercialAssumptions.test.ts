@@ -110,4 +110,14 @@ describe('Premissas do Planejamento Comercial', () => {
     const out = compareWithGoals(rows, officialMonthlyGoals([goal(PLAN_GOAL_CATEGORIES.newMrr, '2027-01', 900.5)], 2027));
     expect(out[0].metrics.newMrr).toMatchObject({ plan: 1001, goal: 901, diff: 100 });
   });
+
+  it('conversão das campanhas vem da média do histórico e pode ser trocada', () => {
+    const history = { leadConversionPct: 6.74, campaigns: 10 };
+    const item = (s: AnnualSettings) => buildAssumptionCatalog({ ...ctx, campaignHistory: history, draft: { target: 462000, settings: s } }).find((i) => i.id === 'campaignLeadSalesPct')!;
+    expect(item(settings)).toMatchObject({ value: '6,74%', source: 'Histórico', editable: true });
+    expect(item(settings).impact).toContain('média de 10 campanhas do Histórico de Campanhas: 6,74%');
+    expect(item({ ...settings, campaignLeadSalesPct: 8 })).toMatchObject({ value: '8%', source: 'Informada' });
+    expect(validateAnnual(462000, { ...settings, campaignLeadSalesPct: 0 })).toContain('Leads → venda');
+    expect(validateAnnual(462000, { ...settings, campaignLeadSalesPct: null })).toBeNull();
+  });
 });

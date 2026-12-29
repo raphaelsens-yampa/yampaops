@@ -83,4 +83,20 @@ describe('Origem vs Conversão', () => {
     expect(analysis.campaignInvestment).toBe(months.reduce((t, m) => t + m.investment!, 0));
     expect(analysis.campaignSales).toBe(months.reduce((t, m) => t + m.sales!, 0));
   });
+
+  it('conversão informada nas Premissas vale sobre a média do histórico; sem ela, usa a média', () => {
+    const b = campaignBenchmarks([{ name: 'A', leads: 1000, sales: 50, investment: 100000, cpl: 100 }]);
+    const rows = buildAnnualPlan(2027, 462000, settings);
+    const informed = originConversionAnalysis(rows, { ...settings, campaignLeadSalesPct: 10 }, b).monthly.filter((row) => row.usesLeads);
+    for (const m of informed) {
+      expect(m.conversionPct).toBe(10);
+      expect(m.leads).toBe(m.sales! * 10);
+      expect(m.investment).toBe(m.leads! * 100);
+    }
+    const average = originConversionAnalysis(rows, { ...settings, campaignLeadSalesPct: null }, b).monthly.find((row) => row.usesLeads)!;
+    expect(average.conversionPct).toBe(5);
+    const noHistory = originConversionAnalysis(rows, { ...settings, campaignLeadSalesPct: 10 }, null).monthly.find((row) => row.usesLeads)!;
+    expect(noHistory.leads).toBe(noHistory.sales! * 10);
+    expect(noHistory.investment).toBeNull();
+  });
 });

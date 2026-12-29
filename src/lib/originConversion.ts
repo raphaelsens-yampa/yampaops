@@ -1,6 +1,6 @@
 import type { PlanRow } from './commercialPlan';
 import { commercialEffort, workingDaysInMonth } from './commercialEfficiency';
-import { campaignEffort, type CampaignBenchmarks } from './campaignBenchmarks';
+import { campaignEffort, withCampaignConversion, type CampaignBenchmarks } from './campaignBenchmarks';
 import { ORIGIN_LABELS, originSplitForMonth, type AnnualSettings } from './commercialTopDown';
 
 export interface OriginConversionSpec {
@@ -85,7 +85,8 @@ const allOrNull = (values: Array<number | null>) => (values.every((value) => val
  * aplica a conversão comercial somente às origens de novas vendas. Sem as
  * médias do histórico, leads e investimento de campanha ficam indisponíveis.
  */
-export function originConversionAnalysis(rows: PlanRow[], settings: AnnualSettings, benchmarks: CampaignBenchmarks | null = null): OriginConversionAnalysis {
+export function originConversionAnalysis(rows: PlanRow[], settings: AnnualSettings, history: CampaignBenchmarks | null = null): OriginConversionAnalysis {
+  const benchmarks = withCampaignConversion(history, settings.campaignLeadSalesPct);
   const arpa = settings.commercialArpa ?? 200;
   const conversionPct = settings.freetrialSalesPct ?? 12;
   const monthly = rows.flatMap((row) => {

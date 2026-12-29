@@ -11,6 +11,7 @@ const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', '
 const monthLabel = (ym: string) => `${MONTHS[Number(ym.slice(5)) - 1]}/${ym.slice(2, 4)}`;
 const money = (value: number | null | undefined) => value == null ? '—' : `R$ ${Math.round(value).toLocaleString('pt-BR')}`;
 const money2 = (value: number | null | undefined) => value == null ? '—' : `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const percent2 = (value: number | null | undefined) => value == null ? '—' : `${value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 const integer = (value: number | null | undefined) => value == null ? '—' : Math.round(value).toLocaleString('pt-BR');
 const percent = (value: number | null | undefined) => value == null ? '—' : `${value.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 
@@ -27,7 +28,12 @@ export function OriginConversionPanel({ rows, settings, benchmarks, benchmarksSt
   const monthlyFreetrials = analysis.monthly.filter((row) => row.usesFreetrial);
   const campaigns = analysis.monthly.filter((row) => row.usesLeads && row.mrr > 0);
   const campaign = analysis.origins.find((origin) => origin.usesLeads);
-  const hasBenchmarks = benchmarks?.leadConversionPct != null && benchmarks.cpl != null;
+  const informed = settings.campaignLeadSalesPct ?? null;
+  const conversion = informed ?? benchmarks?.leadConversionPct ?? null;
+  const hasBenchmarks = conversion != null && benchmarks?.cpl != null;
+  const conversionText = informed != null
+    ? `conversão Leads → venda de ${percent2(informed)}, informada nas Premissas${benchmarks?.leadConversionPct != null ? ` (média do Histórico de Campanhas: ${percent2(benchmarks.leadConversionPct)})` : ''}`
+    : `conversão Leads → venda de ${percent2(conversion)}, média de ${benchmarks?.conversionCampaigns ?? 0} campanhas do Histórico de Campanhas (ajustável nas Premissas)`;
   if (!rows.length) return null;
 
   return (
@@ -49,7 +55,7 @@ export function OriginConversionPanel({ rows, settings, benchmarks, benchmarksSt
           ].map(([label, value]) => <div key={label} className="rounded-lg border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="text-lg font-semibold tabular-nums">{value}</p></div>)}
         </div>
 
-        <p className="text-xs text-muted-foreground rounded-lg border bg-muted/20 p-3">Novo · Sem campanha usa a conversão Vendas / Freetrials das Premissas ({percent(settings.freetrialSalesPct ?? 12)}). Novo · Campanha usa Lead → venda com as médias do Histórico de Campanhas. Recuperações, Upsell, Cross-sell e Origem Parcerias (4blue e outros) não são convertidos em volume. As taxas são referências de planejamento, não uma medição do funil.</p>
+        <p className="text-xs text-muted-foreground rounded-lg border bg-muted/20 p-3">Novo · Sem campanha usa a conversão Vendas / Freetrials das Premissas ({percent(settings.freetrialSalesPct ?? 12)}). Novo · Campanha usa Lead → venda com a conversão das Premissas e o CPL médio do Histórico de Campanhas. Recuperações, Upsell, Cross-sell e Origem Parcerias (4blue e outros) não são convertidos em volume. As taxas são referências de planejamento, não uma medição do funil.</p>
 
         <section aria-label="Resumo anual por origem" className="space-y-2">
           <h3 className="font-heading font-semibold text-base">Resumo anual por origem</h3>
@@ -78,7 +84,7 @@ export function OriginConversionPanel({ rows, settings, benchmarks, benchmarksSt
             <p className="text-xs text-muted-foreground">
               {benchmarksState === 'loading' ? 'Carregando as médias do Histórico de Campanhas...'
                 : benchmarksState === 'error' ? 'Não foi possível ler o Histórico de Campanhas; leads e investimento ficam indisponíveis.'
-                : hasBenchmarks ? `Cada mês com campanha é uma campanha. ARPA de R$ ${CAMPAIGN_ARPA}; conversão Leads → venda média de ${percent(benchmarks!.leadConversionPct)} (${benchmarks!.conversionCampaigns} campanhas do Histórico de Campanhas); CPL médio realizado de ${money2(benchmarks!.cpl)} (${benchmarks!.cplCampaigns} campanhas), usado como CPL alvo. Investimento = Leads alvo × CPL alvo. Vendas e leads arredondados para cima.`
+                : hasBenchmarks ? `Cada mês com campanha é uma campanha. ARPA de R$ ${CAMPAIGN_ARPA}; ${conversionText}; CPL médio realizado de ${money2(benchmarks!.cpl)} (${benchmarks!.cplCampaigns} campanhas), usado como CPL alvo. Investimento = Leads alvo × CPL alvo. Vendas e leads arredondados para cima.`
                 : 'O Histórico de Campanhas ainda não tem campanhas com leads, vendas e CPL realizados; leads e investimento ficam indisponíveis.'}
             </p>
           </div>
@@ -91,7 +97,7 @@ export function OriginConversionPanel({ rows, settings, benchmarks, benchmarksSt
                     <TableCell className="font-medium whitespace-nowrap">{monthLabel(row.month)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(row.mrr)}</TableCell>
                     <TableCell className="text-right tabular-nums">{integer(row.sales)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{percent(row.conversionPct)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{percent2(row.conversionPct)}</TableCell>
                     <TableCell className="text-right tabular-nums font-medium">{integer(row.leads)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money2(row.cpl)}</TableCell>
                     <TableCell className="text-right tabular-nums font-medium">{money(row.investment)}</TableCell>
@@ -100,7 +106,7 @@ export function OriginConversionPanel({ rows, settings, benchmarks, benchmarksSt
                     <TableCell>Total do ano</TableCell>
                     <TableCell className="text-right tabular-nums">{money(analysis.campaignMrr)}</TableCell>
                     <TableCell className="text-right tabular-nums">{integer(analysis.campaignSales)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{percent(campaign?.conversionPct)}</TableCell>
+                    <TableCell className="text-right tabular-nums">{percent2(campaign?.conversionPct)}</TableCell>
                     <TableCell className="text-right tabular-nums">{integer(analysis.campaignLeads)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money2(campaign?.cpl)}</TableCell>
                     <TableCell className="text-right tabular-nums">{money(analysis.campaignInvestment)}</TableCell>

@@ -109,12 +109,13 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
 
   const bench = input.campaignBenchmarks ?? null;
   const conversion = originConversionAnalysis(rows, s, bench);
+  const campConv = s.campaignLeadSalesPct ?? bench?.leadConversionPct ?? null;
   const dec = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
   const origemConversao = tab('Origem vs Conversão', [
-    'New MRR + Upsell por origem e esforço de conversão. Novo · Sem campanha usa a conversão Vendas / Freetrials das Premissas; Novo · Campanha usa Lead → venda com as médias do Histórico de Campanhas.',
-    bench?.leadConversionPct != null && bench.cpl != null
-      ? `Campanhas: cada mês com campanha é uma campanha. ARPA de R$ ${CAMPAIGN_ARPA}; conversão Leads → venda média de ${dec(bench.leadConversionPct)}% (${bench.conversionCampaigns} campanhas); CPL médio de R$ ${dec(bench.cpl)} (${bench.cplCampaigns} campanhas), usado como CPL alvo. Investimento projetado = Leads alvo × CPL alvo.`
-      : `Campanhas: ARPA de R$ ${CAMPAIGN_ARPA}. Médias do Histórico de Campanhas indisponíveis nesta exportação; Leads alvo, CPL alvo e Investimento projetado ficaram vazios.`,
+    'New MRR + Upsell por origem e esforço de conversão. Novo · Sem campanha usa a conversão Vendas / Freetrials das Premissas; Novo · Campanha usa Lead → venda com a conversão das Premissas e o CPL médio do Histórico de Campanhas.',
+    campConv != null && bench?.cpl != null
+      ? `Campanhas: cada mês com campanha é uma campanha. ARPA de R$ ${CAMPAIGN_ARPA}; conversão Leads → venda de ${dec(campConv)}% (${s.campaignLeadSalesPct != null ? `informada nas Premissas${bench.leadConversionPct != null ? `; média do Histórico de Campanhas: ${dec(bench.leadConversionPct)}%` : ''}` : `média de ${bench.conversionCampaigns} campanhas do Histórico de Campanhas`}); CPL médio de R$ ${dec(bench.cpl)} (${bench.cplCampaigns} campanhas), usado como CPL alvo. Investimento projetado = Leads alvo × CPL alvo.`
+      : `Campanhas: ARPA de R$ ${CAMPAIGN_ARPA}. Médias do Histórico de Campanhas indisponíveis nesta exportação; CPL alvo e Investimento projetado ficaram vazios.`,
     'Recuperações, Upsell, Cross-sell e Origem Parcerias (4blue e outros) não são convertidos em volume. Volumes arredondados para cima; dias úteis de segunda a sexta, sem descontar feriados.',
     ...note,
   ], ['Período', 'Mês', 'Origem', 'Caminho de conversão', 'MRR alvo', '% do total', 'Conversão %', 'Vendas estimadas', 'Freetrials', 'Freetrials / dia útil', 'Leads alvo', 'CPL alvo', 'Investimento projetado'], [

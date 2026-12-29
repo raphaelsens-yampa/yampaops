@@ -120,7 +120,7 @@ export interface AssumptionItem {
 /** Campos salvos que precisam aparecer na aba Premissas. */
 export const ASSUMPTION_SETTING_KEYS: Array<keyof AnnualSettings | 'target'> = [
   'target', 'startMrr', 'churnMrr', 'downsellMrr', 'weights', 'shares', 'fourBlueTicket', 'sellerIds', 'capacity',
-  'rampPct', 'hiresByMonth', 'quotaWindowMonths', 'funnelId', 'expansion', 'commercialArpa', 'freetrialSalesPct',
+  'rampPct', 'hiresByMonth', 'quotaWindowMonths', 'funnelId', 'expansion', 'commercialArpa', 'freetrialSalesPct', 'campaignLeadSalesPct',
   'campaignByMonth', 'planMixByMonth', 'planTickets',
 ];
 
@@ -143,6 +143,16 @@ export interface AssumptionContext {
   funnelTitle: string | null;
   winRate: number | null;
   avgTicket: number | null;
+  /** Média de vendas ÷ leads das campanhas do Histórico de Campanhas. */
+  campaignHistory?: { leadConversionPct: number | null; campaigns: number } | null;
+}
+
+/** Texto do disclaimer da premissa de conversão das campanhas. */
+export function campaignConversionNote(informed: number | null | undefined, history: AssumptionContext['campaignHistory']): string {
+  const avg = history?.leadConversionPct;
+  if (avg == null) return informed != null ? 'Valor informado. O Histórico de Campanhas não tem média disponível para comparar.' : 'Sem média disponível no Histórico de Campanhas; informe um percentual.';
+  const base = `média de ${history!.campaigns} campanhas do Histórico de Campanhas: ${pct(avg)}`;
+  return informed != null ? `Valor informado por você (${base}).` : `Preenchida com a ${base}. Acompanha o histórico até você informar outro valor.`;
 }
 
 export function buildAssumptionCatalog(ctx: AssumptionContext): AssumptionItem[] {
@@ -181,6 +191,7 @@ export function buildAssumptionCatalog(ctx: AssumptionContext): AssumptionItem[]
     { id: 'avgTicket', group: G.funil, label: 'Ticket médio ganho (média de 3 meses)', value: money(ctx.avgTicket), source: 'Calculada', editable: false, impact: 'Converte New MRR em meta de deals e entradas em pipeline necessário.' },
     { id: 'commercialArpa', group: G.quotas, label: 'ARPA esperado das vendas do Comercial', value: money(s.commercialArpa ?? 200), source: 'Informada', editable: true, settingsKey: 'commercialArpa', impact: 'Referência informada de R$200. Converte a quota em vendas equivalentes; não altera o MRR anual nem as metas oficiais.' },
     { id: 'freetrialSalesPct', group: G.quotas, label: 'Conversão Vendas / Freetrials (%)', value: pct(s.freetrialSalesPct ?? 12), source: 'Informada', editable: true, settingsKey: 'freetrialSalesPct', impact: 'Referência histórica informada de 12%. Estima Freetrials necessários para as vendas, não mensagens WhatsApp ou reuniões.' },
+    { id: 'campaignLeadSalesPct', group: G.quotas, label: 'Conversão Leads → venda das campanhas (%)', value: pct(s.campaignLeadSalesPct ?? ctx.campaignHistory?.leadConversionPct), source: s.campaignLeadSalesPct != null ? 'Informada' : 'Histórico', editable: true, settingsKey: 'campaignLeadSalesPct', impact: `Define os Leads alvo e o Investimento projetado de cada campanha em Origem vs Conversão. ${campaignConversionNote(s.campaignLeadSalesPct, ctx.campaignHistory)}` },
     { id: 'quotaWindowMonths', group: G.quotas, label: 'Janela de histórico para rateio', value: `${s.quotaWindowMonths ?? ASSUMPTION_DEFAULTS.quotaWindowMonths} meses`, source: 'Informada', editable: true, settingsKey: 'quotaWindowMonths', impact: 'Período do histórico de cada vendedor usado para sugerir a divisão das quotas.' },
     { id: 'planMixByMonth', group: G.mix, label: 'Mix de planos por mês (%)', value: !s.planMixByMonth ? 'Não informado' : sameMix ? PLAN_FAMILY_NAMES.map((n, i) => `${n} ${pct(mixJan?.[i])}`).join(' · ') : 'Varia por mês', source: 'Informada', editable: true, settingsKey: 'planMixByMonth', impact: 'Divide a meta da área (todas as origens menos 4blue) entre os planos em cada mês. Cross-sell entra inteiro em Time Financeiro.' },
     { id: 'planTickets', group: G.mix, label: 'Ticket por plano', value: PLAN_FAMILY_NAMES.map((n, i) => `${n} ${money(s.planTickets?.[i])}`).join(' · '), source: 'Informada', editable: true, settingsKey: 'planTickets', impact: 'Converte o MRR de cada plano em quantidade estimada de vendas. Vazio = sem quantidade.' },

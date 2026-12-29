@@ -153,7 +153,9 @@ export default function CommercialPlanningPage() {
     await annual.save.mutateAsync({ target: current.target, settings: { ...(current.settings as AnnualSettings), hireQuotas } });
   }
 
+  const campaignBench = useCampaignBenchmarks();
   const assumptionContext = {
+    campaignHistory: campaignBench.data ? { leadConversionPct: campaignBench.data.leadConversionPct, campaigns: campaignBench.data.conversionCampaigns } : null,
     activeSellerCount: plan.sellers.length,
     scenarioPct: growthPct,
     baselinePct: plan.baselines.length ? growthPctForMonth(plan.baselines, currentMonth) : null,
@@ -167,7 +169,6 @@ export default function CommercialPlanningPage() {
 
   // Exportação: uma planilha nova no Google Sheets a cada clique, com o que a tela mostra agora.
   const queryClient = useQueryClient();
-  const campaignBench = useCampaignBenchmarks();
   const canExportSheets = canView("planning_sheets_export");
   const [exporting, setExporting] = useState(false);
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);

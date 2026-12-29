@@ -44,6 +44,12 @@ export function campaignBenchmarks(points: CampaignHistoryPoint[]): CampaignBenc
   };
 }
 
+/** Premissa informada vale sobre a média do histórico; o CPL segue sempre a média. */
+export function withCampaignConversion(benchmarks: CampaignBenchmarks | null | undefined, overridePct: number | null | undefined): CampaignBenchmarks | null {
+  if (!positive(overridePct)) return benchmarks ?? null;
+  return { campaigns: 0, conversionCampaigns: 0, cpl: null, cplCampaigns: 0, ...(benchmarks ?? {}), leadConversionPct: overridePct };
+}
+
 export interface CampaignEffort {
   sales: number;
   leads: number | null;

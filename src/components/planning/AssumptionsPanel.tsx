@@ -14,8 +14,7 @@ import { PlanMixEditor } from './PlanMixEditor';
 import { PLAN_FAMILY_NAMES } from '@/lib/planFamilies';
 import {
   ASSUMPTION_DEFAULTS, assumptionEffect, buildAssumptionCatalog, resolveExpansion,
-  type AnnualDraft, type AssumptionContext, type AssumptionItem,
-} from "@/lib/commercialAssumptions";
+  type AnnualDraft, type AssumptionContext, type AssumptionItem, campaignConversionNote } from "@/lib/commercialAssumptions";
 import { SCENARIOS, type OriginFilter, type Scenario } from "@/lib/baseExpansion";
 import type { SellerLite } from "@/hooks/useCommercialPlan";
 
@@ -105,6 +104,17 @@ export function AssumptionsPanel(props: Props) {
         );
       case "commercialArpa": return num(item.label, s.commercialArpa ?? 200, (v) => onPatch({ commercialArpa: v }), { money: true });
       case "freetrialSalesPct": return num(item.label, s.freetrialSalesPct ?? 12, (v) => onPatch({ freetrialSalesPct: v }));
+      case "campaignLeadSalesPct": {
+        const avg = context.campaignHistory?.leadConversionPct;
+        const informed = s.campaignLeadSalesPct;
+        return (
+          <div className="space-y-1.5 max-w-xs">
+            {num(item.label, informed ?? (avg == null ? null : Math.round(avg * 100) / 100), (v) => onPatch({ campaignLeadSalesPct: v }))}
+            <p className="text-xs text-muted-foreground">{campaignConversionNote(informed, context.campaignHistory)}</p>
+            {informed != null && avg != null && <Button size="sm" variant="outline" onClick={() => onPatch({ campaignLeadSalesPct: null })}>Usar média do histórico</Button>}
+          </div>
+        );
+      }
       case "capacity": return num(item.label, s.capacity, (v) => onPatch({ capacity: Number.isNaN(v) ? null : v }), { money: true });
       case "rampPct": return num(item.label, s.rampPct, (v) => onPatch({ rampPct: v }));
       case "hiresByMonth": return <HiringCalendar value={monthlyHires(s)} onChange={v => onPatch({ hiresByMonth: v })} />;
