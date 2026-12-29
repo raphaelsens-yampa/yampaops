@@ -82,7 +82,7 @@ export function PlanGoalDistribution({ annualRows, quotaView, settings, sellers,
     <div className="flex flex-wrap justify-between gap-3">
       <div>
         <h3 className="font-heading font-semibold text-base flex items-center gap-2"><Layers className="h-4 w-4 text-primary" />Meta da área por plano e vendedor · {year}</h3>
-        <p className="text-sm text-muted-foreground">Meta da área = Novo com e sem campanha, Recuperações, Upsell e Cross-sell. A Origem 4blue fica fora. Não altera as metas oficiais.</p>
+        <p className="text-sm text-muted-foreground">Meta da área = Novo com e sem campanha, Recuperações, Upsell e Cross-sell. A Origem Parcerias (4blue e outros) fica fora. Não altera as metas oficiais.</p>
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <Select value={view} onValueChange={(v) => setView(v as View)}>
@@ -107,7 +107,7 @@ export function PlanGoalDistribution({ annualRows, quotaView, settings, sellers,
           <p className={`text-lg font-semibold tabular-nums ${i === 3 && Math.abs(gap) > 1 ? 'text-destructive' : ''}`}>{value}</p>
         </div>)}
       </div>
-      {Math.abs(gap) > 1 && <p className="text-xs text-muted-foreground">As quotas somam o New MRR que você distribuiu aos vendedores; a Origem 4blue do plano é {money(yearFourBlue)} no ano. Para as quotas baterem com a meta da área, ajuste-as em Quotas por vendedor.</p>}
+      {Math.abs(gap) > 1 && <p className="text-xs text-muted-foreground">As quotas somam o New MRR que você distribuiu aos vendedores; a Origem Parcerias (4blue e outros) do plano é {money(yearFourBlue)} no ano. Para as quotas baterem com a meta da área, ajuste-as em Quotas por vendedor.</p>}
       <div className="overflow-x-auto">
         {view === 'plano' && <Table aria-label="Meta da área por plano e mês"><TableHeader><TableRow><TableHead>Mês</TableHead>{planHeads}<TableHead className="text-right">Meta da área</TableHead></TableRow></TableHeader><TableBody>
           {annualRows.map((r, i) => { const m = months[i]; return <TableRow key={r.yearMonth}>

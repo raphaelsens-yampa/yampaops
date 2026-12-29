@@ -7,7 +7,7 @@ const mix = [20, 40, 10, 10, 20];
 const settings: AnnualSettings = { enabled: true, startMrr: 320000, churnMrr: 18000, weights: Array(12).fill(1), shares: [20, 30, 20, 10, 10, 10], sellerIds: ['a', 'b'], capacity: null, rampPct: 100, planMixByMonth: Array.from({ length: 12 }, () => mix) };
 
 describe('meta da área por plano', () => {
-  it('meta da área soma todas as origens menos a Origem 4blue', () => {
+  it('meta da área soma todas as origens menos a Origem Parcerias (4blue e outros)', () => {
     expect(areaGoal([2000, 3000, 2000, 1000, 1000, 1000])).toBe(9000);
   });
   it('cross-sell entra inteiro em Time Financeiro e as demais seguem o mix, conservando o total', () => {

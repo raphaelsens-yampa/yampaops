@@ -7,7 +7,7 @@ import type { ExpansionTrack, OriginFilter, Scenario } from './baseExpansion';
 /** Premissas do Potencial da Base guardadas junto do plano anual. */
 export interface ExpansionAssumptions { origin?: OriginFilter; scenario?: Scenario; rampMonths?: number; tracks?: ExpansionTrack[] }
 
-export const ORIGIN_LABELS = ['Novo · Campanha', 'Novo · Sem campanha', 'Recuperações', 'Upsell', 'Cross-sell', 'Origem 4blue'] as const;
+export const ORIGIN_LABELS = ['Novo · Campanha', 'Novo · Sem campanha', 'Recuperações', 'Upsell', 'Cross-sell', 'Origem Parcerias (4blue e outros)'] as const;
 export interface AnnualSettings {
   enabled: boolean;
   scope?: "general";
@@ -91,7 +91,7 @@ export function validateAnnual(target: number, s: Partial<AnnualSettings> | null
   }
   if (s.hireQuotas !== undefined && (!Array.isArray(s.hireQuotas) || s.hireQuotas.some(row => !Array.isArray(row) || row.length !== 12 || row.some(v => v != null && (!Number.isFinite(v) || v < 0))))) return 'As quotas das contratações devem ser valores não negativos nos 12 meses.';
   if (monthlyHires(s).some(v => v > 0) && !annualDistributionWeights(s).some(v => v > 0)) return 'A sazonalidade deve incluir pelo menos um mês com equipe disponível.';
-  if (s.fourBlueTicket != null && (!Number.isFinite(s.fourBlueTicket) || s.fourBlueTicket <= 0)) return 'Informe um ticket 4blue positivo ou deixe vazio.';
+  if (s.fourBlueTicket != null && (!Number.isFinite(s.fourBlueTicket) || s.fourBlueTicket <= 0)) return 'Informe um ticket de Parcerias positivo ou deixe vazio.';
   if (s.targetCoverage != null && (!Number.isFinite(s.targetCoverage) || s.targetCoverage <= 0)) return 'A cobertura alvo do pipeline deve ser positiva.';
   if (s.quotaWindowMonths != null && (!Number.isInteger(s.quotaWindowMonths) || s.quotaWindowMonths < 1 || s.quotaWindowMonths > 24)) return 'A janela de histórico das quotas deve ficar entre 1 e 24 meses.';
   if (s.commercialArpa != null && (!Number.isFinite(s.commercialArpa) || s.commercialArpa <= 0)) return 'Informe um ARPA comercial positivo.';

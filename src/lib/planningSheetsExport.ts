@@ -87,7 +87,7 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
   const split = tab('Split por origem', [
     'New MRR de cada mês por origem. Mês sem campanha ou com MRR de campanha informado tem o restante redistribuído pelas outras origens.',
     ...note,
-  ], ['Mês', 'Campanha no mês', ...ORIGIN_LABELS, 'Qtd. 4blue', 'Total New MRR'], [
+  ], ['Mês', 'Campanha no mês', ...ORIGIN_LABELS, 'Qtd. Parcerias (4blue e outros)', 'Total New MRR'], [
     ...rows.map((row, i): SheetCell[] => [label(row.yearMonth), (s.campaignByMonth?.[idx(row)] ?? true) ? 'Sim' : 'Não', ...splits[i].map(r), qty4[i], r(row.newMrrTarget)]),
     ['Total do ano', null, ...ORIGIN_LABELS.map((_, o) => r(total(splits.map((x) => x[o])))), s.fourBlueTicket ? total(qty4) : null, r(total(rows.map((x) => x.newMrrTarget)))],
   ]);
@@ -106,7 +106,7 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
   ]);
 
   const goalMonths = planGoalMonths(rows, s).filter((m): m is NonNullable<typeof m> => m != null);
-  const areaNote = ['Meta da área = Novo com e sem campanha, Recuperações, Upsell e Cross-sell; a Origem 4blue fica fora. Cross-sell entra inteiro em Time Financeiro.', ...(goalMonths.length ? [] : ['Sem distribuição: informe o mix de planos nas Premissas.']), ...note];
+  const areaNote = ['Meta da área = Novo com e sem campanha, Recuperações, Upsell e Cross-sell; a Origem Parcerias (4blue e outros) fica fora. Cross-sell entra inteiro em Time Financeiro.', ...(goalMonths.length ? [] : ['Sem distribuição: informe o mix de planos nas Premissas.']), ...note];
   const planoMes = tab('Meta por plano e mes', areaNote, ['Mês', ...PLAN_FAMILY_NAMES.flatMap((n) => [`${n} (MRR)`, `${n} (vendas)`]), 'Meta da área'], [
     ...goalMonths.map((m): SheetCell[] => [label(m.month), ...m.plans.flatMap((v, p) => [r(v), planQuantity(v, s.planTickets?.[p])]), r(m.area)]),
     ...(goalMonths.length ? [['Total do ano', ...PLAN_FAMILY_NAMES.flatMap((_, p): SheetCell[] => { const v = total(goalMonths.map((m) => m.plans[p])); return [r(v), planQuantity(v, s.planTickets?.[p])]; }), r(total(goalMonths.map((m) => m.area)))] as SheetCell[]] : []),

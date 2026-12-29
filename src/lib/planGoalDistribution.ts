@@ -1,6 +1,6 @@
 /**
  * Meta da área por plano, por mês e por vendedor, cruzada com o split por origem.
- * Meta da área = todas as origens menos a Origem 4blue. Cross-sell entra inteiro
+ * Meta da área = todas as origens menos a Origem Parcerias (4blue e outros). Cross-sell entra inteiro
  * em Time Financeiro; as demais origens seguem o mix de planos do mês.
  */
 import type { PlanRow } from './commercialPlan';

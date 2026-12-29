@@ -195,7 +195,7 @@ export function AssumptionsPanel(props: Props) {
               ) : <Badge variant="outline">somente leitura</Badge>}
             </div>
           </div>
-          <p className="text-sm text-muted-foreground rounded-lg border p-3">Meta Geral: o MRR considera todos os canais, incluindo Yampa, Origem 4blue, Campanhas e demais operações. Salvar premissas aplica o Top-down ao plano de 2027; as metas oficiais não são alteradas.</p>
+          <p className="text-sm text-muted-foreground rounded-lg border p-3">Meta Geral: o MRR considera todos os canais, incluindo Yampa, Origem Parcerias (4blue e outros), Campanhas e demais operações. Salvar premissas aplica o Top-down ao plano de 2027; as metas oficiais não são alteradas.</p>
           {effect.issue ? (
             <p role="alert" className="text-sm text-destructive">{effect.issue}</p>
           ) : (
