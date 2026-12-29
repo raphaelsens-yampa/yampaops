@@ -85,12 +85,17 @@ describe('Exportação do Planejamento Comercial', () => {
     expect(rows[1][1]).toBe(3);
   });
   it('exporta Origem vs Conversão com resumo anual e detalhe mensal separados', () => {
-    const t = byTitle(buildPlanningSheets(input()), 'Origem vs Conversão');
-    expect(t.rows[t.headerRow]).toEqual(['Período', 'Mês', 'Origem', 'Caminho de conversão', 'MRR alvo', '% do total', 'Conversão Vendas / Freetrials', 'Vendas estimadas', 'Freetrials', 'Freetrials / dia útil']);
+    const t = byTitle(buildPlanningSheets(input({ campaignBenchmarks: { campaigns: 1, leadConversionPct: 5, conversionCampaigns: 1, cpl: 100, cplCampaigns: 1 } })), 'Origem vs Conversão');
+    expect(t.rows[t.headerRow]).toEqual(['Período', 'Mês', 'Origem', 'Caminho de conversão', 'MRR alvo', '% do total', 'Conversão %', 'Vendas estimadas', 'Freetrials', 'Freetrials / dia útil', 'Leads alvo', 'CPL alvo', 'Investimento projetado']);
     const rows = body(t);
     expect(rows).toHaveLength(78);
     expect(rows[0][2]).toBe('Novo · Campanha');
-    expect(rows[0][8]).not.toBeNull();
+    expect(rows[0][8]).toBeNull();
+    expect(rows[0][10]).toBe((rows[0][7] as number) * 20);
+    expect(rows[0][12]).toBe((rows[0][10] as number) * 100);
+    expect(rows[1][8]).not.toBeNull();
+    expect(rows[1][10]).toBeNull();
+    expect(t.moneyColumns).toEqual([4, 11, 12]);
     expect(rows[5][2]).toBe('Origem Parcerias (4blue e outros)');
     expect(rows[5][8]).toBeNull();
     expect(rows[6][0]).toBe('Mensal');

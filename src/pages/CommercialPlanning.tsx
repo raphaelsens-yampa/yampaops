@@ -37,6 +37,7 @@ import { buildPlanningSheets, type ExpansionExport } from "@/lib/planningSheetsE
 import { excludeInternal, filterByOrigin, planSummary, projectTrack } from "@/lib/baseExpansion";
 import { expansionBaseQuery, expansionCatalogQuery } from "@/components/planning/BaseExpansionPanel";
 import { productUsageQuery } from "@/hooks/useProductUsage";
+import { campaignBenchmarksQuery, useCampaignBenchmarks } from "@/hooks/useCampaignBenchmarks";
 
 const fmtBRL = (v: number | null | undefined) =>
   v == null ? "—" : `R$ ${Math.round(v).toLocaleString("pt-BR")}`;
@@ -166,6 +167,7 @@ export default function CommercialPlanningPage() {
 
   // Exportação: uma planilha nova no Google Sheets a cada clique, com o que a tela mostra agora.
   const queryClient = useQueryClient();
+  const campaignBench = useCampaignBenchmarks();
   const canExportSheets = canView("planning_sheets_export");
   const [exporting, setExporting] = useState(false);
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
@@ -207,12 +209,16 @@ export default function CommercialPlanningPage() {
         }
       }
 
+      let benchmarks = null;
+      let benchmarksFailed = false;
+      try { benchmarks = await queryClient.fetchQuery(campaignBenchmarksQuery); } catch { benchmarksFailed = true; }
+
       const now = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
       const sheets = buildPlanningSheets({
         year: 2027, target: draft.target, settings, rows: yearRows, sellers: enabled, hires,
         quotaView: annualQuotaView(yearRows, enabled, quotas.data, sellerHistory.byMonth, currentMonth, settings.quotaWindowMonths ?? 6, {}, hires, settings.hireQuotas),
         assumptions: buildAssumptionCatalog({ draft, ...assumptionContext }),
-        expansion: expansionExport, unsavedAssumptions: !!edits, generatedAt: now,
+        expansion: expansionExport, campaignBenchmarks: benchmarks, unsavedAssumptions: !!edits, generatedAt: now,
       });
       const { data, error } = await supabase.functions.invoke("planning-sheets-export", {
         body: { title: `Planejamento Comercial 2027 — ${now}`, sheets },
@@ -227,7 +233,7 @@ export default function CommercialPlanningPage() {
       const url = String(data?.url || "");
       if (!url) throw new Error("O Google Sheets não devolveu o endereço da planilha.");
       setSheetUrl(url);
-      toast.success(expansionFailed ? "Planilha criada, sem a aba Potencial da Base (dados indisponíveis)." : "Planilha criada no Google Sheets.", {
+      toast.success(expansionFailed ? "Planilha criada, sem a aba Potencial da Base (dados indisponíveis)." : benchmarksFailed ? "Planilha criada, sem leads e investimento de campanha (histórico indisponível)." : "Planilha criada no Google Sheets.", {
         action: { label: "Abrir planilha", onClick: () => window.open(url, "_blank", "noopener") },
       });
     } catch (e) {
@@ -356,7 +362,7 @@ export default function CommercialPlanningPage() {
         ) : (
           <>
             {<CommercialTopDownPanel annual={annual} rows={rows} seed={decemberSeed} avgChurn={plan.avgChurn} sellers={plan.sellers} canEdit={canEdit} />}
-            {originConversionRows.length > 0 && <OriginConversionPanel rows={originConversionRows} settings={draft.settings} />}
+            {originConversionRows.length > 0 && <OriginConversionPanel rows={originConversionRows} settings={draft.settings} benchmarks={campaignBench.data ?? null} benchmarksState={campaignBench.isError ? "error" : campaignBench.isLoading ? "loading" : "ready"} />}
             <PlanMrrBridge
               rows={rows}
               loading={plan.loading}

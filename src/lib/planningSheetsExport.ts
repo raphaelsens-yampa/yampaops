@@ -12,6 +12,7 @@ import { PLAN_FAMILY_NAMES } from './planFamilies';
 import { sellerEffort } from './commercialEfficiency';
 import { SCENARIOS, type Scenario, type TrackProjection } from './baseExpansion';
 import { originConversionAnalysis } from './originConversion';
+import { CAMPAIGN_ARPA, type CampaignBenchmarks } from './campaignBenchmarks';
 
 export type SheetCell = string | number | null;
 /** headerRow: índice (base 0) da linha de cabeçalho da tabela, destacada e congelada na planilha. */
@@ -45,6 +46,8 @@ export interface PlanningExportInput {
   assumptions: AssumptionItem[];
   /** null = usuário sem acesso ao Potencial da Base ou dados indisponíveis. */
   expansion: ExpansionExport | null;
+  /** Médias do Histórico de Campanhas; null = indisponíveis. */
+  campaignBenchmarks?: CampaignBenchmarks | null;
   unsavedAssumptions: boolean;
   generatedAt: string;
 }
@@ -104,17 +107,22 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
     ['Total do ano', null, ...ORIGIN_LABELS.map((_, o) => r(total(splits.map((x) => x[o])))), s.fourBlueTicket ? total(qty4) : null, r(total(rows.map((x) => x.newMrrTarget)))],
   ]);
 
-  const conversion = originConversionAnalysis(rows, s);
+  const bench = input.campaignBenchmarks ?? null;
+  const conversion = originConversionAnalysis(rows, s, bench);
+  const dec = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: 2 });
   const origemConversao = tab('Origem vs Conversão', [
-    'New MRR + Upsell por origem e conversão em Freetrials. Novo · Campanha e Novo · Sem campanha usam a conversão Vendas / Freetrials das Premissas, cada um em sua própria linha.',
-    'Recuperações, Upsell, Cross-sell e Origem Parcerias (4blue e outros) não entram no cálculo de Freetrials. Volumes arredondados para cima; dias úteis de segunda a sexta, sem descontar feriados.',
+    'New MRR + Upsell por origem e esforço de conversão. Novo · Sem campanha usa a conversão Vendas / Freetrials das Premissas; Novo · Campanha usa Lead → venda com as médias do Histórico de Campanhas.',
+    bench?.leadConversionPct != null && bench.cpl != null
+      ? `Campanhas: cada mês com campanha é uma campanha. ARPA de R$ ${CAMPAIGN_ARPA}; conversão Leads → venda média de ${dec(bench.leadConversionPct)}% (${bench.conversionCampaigns} campanhas); CPL médio de R$ ${dec(bench.cpl)} (${bench.cplCampaigns} campanhas), usado como CPL alvo. Investimento projetado = Leads alvo × CPL alvo.`
+      : `Campanhas: ARPA de R$ ${CAMPAIGN_ARPA}. Médias do Histórico de Campanhas indisponíveis nesta exportação; Leads alvo, CPL alvo e Investimento projetado ficaram vazios.`,
+    'Recuperações, Upsell, Cross-sell e Origem Parcerias (4blue e outros) não são convertidos em volume. Volumes arredondados para cima; dias úteis de segunda a sexta, sem descontar feriados.',
     ...note,
-  ], ['Período', 'Mês', 'Origem', 'Caminho de conversão', 'MRR alvo', '% do total', 'Conversão Vendas / Freetrials', 'Vendas estimadas', 'Freetrials', 'Freetrials / dia útil'], [
+  ], ['Período', 'Mês', 'Origem', 'Caminho de conversão', 'MRR alvo', '% do total', 'Conversão %', 'Vendas estimadas', 'Freetrials', 'Freetrials / dia útil', 'Leads alvo', 'CPL alvo', 'Investimento projetado'], [
     ...conversion.origins.map((origin): BodyCell[] => [
-      'Total do ano', null, origin.origin, origin.path, r(origin.mrr), pct(origin.sharePct), pct(origin.conversionPct), origin.sales, origin.freetrials, null,
+      'Total do ano', null, origin.origin, origin.path, r(origin.mrr), pct(origin.sharePct), pct(origin.conversionPct), origin.sales, origin.freetrials, null, origin.leads, r(origin.cpl), r(origin.investment),
     ]),
     ...conversion.monthly.map((month): BodyCell[] => [
-      'Mensal', label(month.month), month.origin, month.path, r(month.mrr), pct(month.sharePct), pct(month.conversionPct), month.sales, month.freetrials, month.freetrialsPerDay,
+      'Mensal', label(month.month), month.origin, month.path, r(month.mrr), pct(month.sharePct), pct(month.conversionPct), month.sales, month.freetrials, month.freetrialsPerDay, month.leads, r(month.cpl), r(month.investment),
     ]),
   ]);
 
