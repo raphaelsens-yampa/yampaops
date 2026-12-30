@@ -54,6 +54,7 @@ export function PlanMrrBridge({ rows, settings, benchmarks, actuals, actualsLoad
   const views: Array<[MrrView, string]> = [['resumo', 'Resumo'], ['marketing', 'Marketing'], ['receita', 'Receita'], ['saidas', 'Saídas e resultado'], ['completa', 'Completa']];
   const selected = params.get('mrrView') ?? localStorage.getItem('planning-mrr-view') ?? 'resumo';
   const view = views.some(([key]) => key === selected) ? selected : 'resumo';
+  const summaryBlocks = SUMMARY_BLOCKS.map(([key, label]) => [key, view === 'resumo' && key === 'trial' ? 'Novos Pagantes (sem campanha)' : label] as const);
   const choose = (v: MrrView) => { localStorage.setItem('planning-mrr-view', v); setParams(p => { p.set('mrrView', v); return p; }, { replace: true }); };
   const breakdown = useMemo(() => planMrrBreakdown(rows, settings, benchmarks, actuals, annual), [rows, settings, benchmarks, actuals, annual]);
   const totals = useMemo(() => mrrBreakdownTotals(breakdown), [breakdown]);
@@ -110,7 +111,7 @@ export function PlanMrrBridge({ rows, settings, benchmarks, actuals, actualsLoad
         <div>
           <h3 className="font-heading font-semibold text-base">Plano de MRR (bridge mensal)</h3>
           <p className="text-sm text-muted-foreground">
-            New MRR = Campanhas + Freetrials + Recuperação + Cross-sell + Parcerias.
+            New MRR = Campanhas + {view === 'resumo' ? 'Novos Pagantes (sem campanha)' : 'Freetrials'} + Recuperação + Cross-sell + Parcerias.
             Net MRR = New MRR + Upsell − Churn MRR − Downsell. Meses fechados mantêm o total oficial do Metabase.
           </p>
         </div>
@@ -130,7 +131,7 @@ export function PlanMrrBridge({ rows, settings, benchmarks, actuals, actualsLoad
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
-          {SUMMARY_BLOCKS.map(([key, label]) => <div key={key} className="rounded-lg border bg-muted/20 p-3">
+          {summaryBlocks.map(([key, label]) => <div key={key} className="rounded-lg border bg-muted/20 p-3">
             <p className="text-xs font-semibold text-muted-foreground">{label} · ano</p>
             <p className="text-lg font-semibold tabular-nums mt-1">{fmtBRL(totals[key + 'Target'])}</p>
             <p className="text-xs mt-1">Real. {fmtBRL(totals[key + 'Real'])}</p>
@@ -149,7 +150,7 @@ export function PlanMrrBridge({ rows, settings, benchmarks, actuals, actualsLoad
             <TableHeader className={`sticky top-0 z-20 bg-card ${view === 'resumo' ? 'max-xl:hidden' : ''}`}>
               <TableRow>
                 <TableHead rowSpan={view === 'resumo' ? 1 : 2} className={`sticky left-0 z-30 bg-card ${view === 'resumo' ? 'w-14 px-1' : 'w-20'}`}>Mês</TableHead>
-                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key, label]) => <TableHead className="text-right px-1 break-words" key={key}>{label}</TableHead>) : groups.map((g, i) => <TableHead colSpan={g.count} key={i} className="text-center bg-primary/10 text-foreground border-l">{g.label}</TableHead>)}
+                {view === 'resumo' ? summaryBlocks.map(([key, label]) => <TableHead className="text-right px-1 break-words" key={key}>{label}</TableHead>) : groups.map((g, i) => <TableHead colSpan={g.count} key={i} className="text-center bg-primary/10 text-foreground border-l">{g.label}</TableHead>)}
                 {canEdit && <TableHead rowSpan={view === 'resumo' ? 1 : 2} className={view === 'resumo' ? 'w-8 px-0' : 'w-10'} />}
               </TableRow>
               {view !== 'resumo' && <TableRow>{columns.map(c => <TableHead key={c.key} className="text-right">{c.label}</TableHead>)}</TableRow>}
@@ -158,7 +159,7 @@ export function PlanMrrBridge({ rows, settings, benchmarks, actuals, actualsLoad
               {loading && <TableRow><TableCell colSpan={columns.length + 2}>Carregando plano...</TableCell></TableRow>}
               {!loading && breakdown.map((b, i) => <TableRow key={b.month} className={`${b.month === today ? 'bg-muted/40' : ''} ${view === 'resumo' ? 'max-xl:grid max-xl:grid-cols-2 max-xl:relative max-xl:p-2' : ''}`}>
                 <TableCell className={`sticky left-0 z-10 bg-card font-medium px-2 ${view === 'resumo' ? 'max-xl:static max-xl:col-span-2 max-xl:block max-xl:text-sm' : ''}`}>{monthLabel(b.month)}</TableCell>
-                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key, label]) => <TableCell key={key} className="text-right tabular-nums px-1 py-3 max-xl:block max-xl:text-left max-xl:px-2">
+                {view === 'resumo' ? summaryBlocks.map(([key, label]) => <TableCell key={key} className="text-right tabular-nums px-1 py-3 max-xl:block max-xl:text-left max-xl:px-2">
                   <span className="xl:hidden block font-semibold mb-1">{label}</span>
                   <div className="whitespace-nowrap">{fmtBRL(b.values[key + 'Target'])}</div><div className="text-muted-foreground mt-1"><span className="block">Real.</span><span className="whitespace-nowrap">{fmtBRL(b.values[key + 'Real'])}</span></div>
                 </TableCell>) : columns.map(c => <TableCell key={c.key} className="text-right tabular-nums">{format(b.values[c.key], c.unit)}</TableCell>)}
@@ -166,7 +167,7 @@ export function PlanMrrBridge({ rows, settings, benchmarks, actuals, actualsLoad
               </TableRow>)}
               <TableRow className={`bg-muted text-foreground font-bold ${view === 'resumo' ? 'max-xl:grid max-xl:grid-cols-2 max-xl:p-2' : ''}`}>
                 <TableCell className={`sticky left-0 z-10 bg-muted px-2 ${view === 'resumo' ? 'max-xl:static max-xl:col-span-2 max-xl:block' : ''}`}>Total do ano</TableCell>
-                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key, label]) => <TableCell className="text-right tabular-nums px-1 max-xl:block max-xl:text-left max-xl:px-2" key={key}><span className="xl:hidden block mb-1">{label}</span><div className="whitespace-nowrap">{fmtBRL(totals[key + 'Target'])}</div><div className="mt-1"><span className="block">Real.</span><span className="whitespace-nowrap">{fmtBRL(totals[key + 'Real'])}</span></div></TableCell>) : columns.map(c => <TableCell key={c.key} className="text-right tabular-nums">{format(totals[c.key], c.unit)}</TableCell>)}
+                {view === 'resumo' ? summaryBlocks.map(([key, label]) => <TableCell className="text-right tabular-nums px-1 max-xl:block max-xl:text-left max-xl:px-2" key={key}><span className="xl:hidden block mb-1">{label}</span><div className="whitespace-nowrap">{fmtBRL(totals[key + 'Target'])}</div><div className="mt-1"><span className="block">Real.</span><span className="whitespace-nowrap">{fmtBRL(totals[key + 'Real'])}</span></div></TableCell>) : columns.map(c => <TableCell key={c.key} className="text-right tabular-nums">{format(totals[c.key], c.unit)}</TableCell>)}
                 {canEdit && <TableCell />}
               </TableRow>
             </TableBody>
