@@ -44,7 +44,7 @@ export const MRR_COLUMNS: MrrColumn[] = [
 ];
 export const SUMMARY_BLOCKS = [
   ['campaign', 'Campanhas'], ['trial', 'Freetrials'], ['recovery', 'Recuperação'],
-  ['cross', 'Cross-sell'], ['partners', 'Parcerias'], ['upsell', 'Upsell'], ['churn', 'Churn'], ['net', 'Net MRR'],
+  ['cross', 'Cross-sell'], ['partners', 'Parcerias'], ['upsell', 'Upsell'], ['churn', 'Churn'], ['downsell', 'Downsell'], ['net', 'Net MRR'],
 ] as const;
 export interface MrrBreakdown { month: string; values: Record<string, number | null>; difference: number | null }
 const ratio = (a: number | null | undefined, b: number | null | undefined) => a == null || b == null || b <= 0 ? null : a / b * 100;

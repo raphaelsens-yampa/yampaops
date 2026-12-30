@@ -129,7 +129,7 @@ export function PlanMrrBridge({ rows, settings, benchmarks, actuals, actualsLoad
           </ResponsiveContainer>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
           {SUMMARY_BLOCKS.map(([key, label]) => <div key={key} className="rounded-lg border bg-muted/20 p-3">
             <p className="text-xs font-semibold text-muted-foreground">{label} · ano</p>
             <p className="text-lg font-semibold tabular-nums mt-1">{fmtBRL(totals[key + 'Target'])}</p>
@@ -144,28 +144,29 @@ export function PlanMrrBridge({ rows, settings, benchmarks, actuals, actualsLoad
         {actualsLoading && <p className="text-sm text-muted-foreground">Carregando realizados por operação...</p>}
         {actualsError && <p role="alert" className="text-sm text-destructive">Não foi possível carregar os realizados de Marketing, Cross-sell e Parcerias. Esses campos estão indisponíveis.</p>}
         {breakdown.some(r => r.difference != null && Math.abs(r.difference) > 0.01) && <p role="status" className="text-xs text-muted-foreground">Diferença entre a abertura paga e o New MRR oficial: {breakdown.filter(r => r.difference != null && Math.abs(r.difference) > 0.01).map(r => `${monthLabel(r.month)}: ${fmtBRL(r.difference)}`).join('; ')}. Não atribuída a nenhuma origem.</p>}
-        <div className="max-h-[620px] overflow-auto rounded-lg border [&>div]:overflow-visible">
-          <Table aria-label="Plano de MRR por operação" className={view === 'resumo' ? 'min-w-[850px] md:min-w-0 table-fixed text-xs' : 'text-xs whitespace-nowrap'}>
-            <TableHeader className="sticky top-0 z-20 bg-card">
+        <div className={`max-h-[620px] rounded-lg border [&>div]:overflow-visible ${view === 'resumo' ? 'overflow-y-auto' : 'overflow-auto'}`}>
+          <Table aria-label="Plano de MRR por operação" className={view === 'resumo' ? 'table-fixed text-[11px] lg:text-xs max-xl:block' : 'text-xs whitespace-nowrap'}>
+            <TableHeader className={`sticky top-0 z-20 bg-card ${view === 'resumo' ? 'max-xl:hidden' : ''}`}>
               <TableRow>
-                <TableHead rowSpan={view === 'resumo' ? 1 : 2} className="sticky left-0 z-30 bg-card w-20">Mês</TableHead>
-                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key, label]) => <TableHead className="text-right px-1" key={key}>{label}</TableHead>) : groups.map((g, i) => <TableHead colSpan={g.count} key={i} className="text-center bg-primary/10 text-foreground border-l">{g.label}</TableHead>)}
-                {canEdit && <TableHead rowSpan={view === 'resumo' ? 1 : 2} className="w-10" />}
+                <TableHead rowSpan={view === 'resumo' ? 1 : 2} className={`sticky left-0 z-30 bg-card ${view === 'resumo' ? 'w-14 px-1' : 'w-20'}`}>Mês</TableHead>
+                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key, label]) => <TableHead className="text-right px-1 break-words" key={key}>{label}</TableHead>) : groups.map((g, i) => <TableHead colSpan={g.count} key={i} className="text-center bg-primary/10 text-foreground border-l">{g.label}</TableHead>)}
+                {canEdit && <TableHead rowSpan={view === 'resumo' ? 1 : 2} className={view === 'resumo' ? 'w-8 px-0' : 'w-10'} />}
               </TableRow>
               {view !== 'resumo' && <TableRow>{columns.map(c => <TableHead key={c.key} className="text-right">{c.label}</TableHead>)}</TableRow>}
             </TableHeader>
-            <TableBody>
+            <TableBody className={view === 'resumo' ? 'max-xl:block' : ''}>
               {loading && <TableRow><TableCell colSpan={columns.length + 2}>Carregando plano...</TableCell></TableRow>}
-              {!loading && breakdown.map((b, i) => <TableRow key={b.month} className={b.month === today ? 'bg-muted/40' : ''}>
-                <TableCell className="sticky left-0 z-10 bg-card font-medium px-2">{monthLabel(b.month)}</TableCell>
-                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key]) => <TableCell key={key} className="text-right tabular-nums px-1 py-3">
-                  <div>{fmtBRL(b.values[key + 'Target'])}</div><div className="text-muted-foreground mt-1">Real. {fmtBRL(b.values[key + 'Real'])}</div>
+              {!loading && breakdown.map((b, i) => <TableRow key={b.month} className={`${b.month === today ? 'bg-muted/40' : ''} ${view === 'resumo' ? 'max-xl:grid max-xl:grid-cols-2 max-xl:relative max-xl:p-2' : ''}`}>
+                <TableCell className={`sticky left-0 z-10 bg-card font-medium px-2 ${view === 'resumo' ? 'max-xl:static max-xl:col-span-2 max-xl:block max-xl:text-sm' : ''}`}>{monthLabel(b.month)}</TableCell>
+                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key, label]) => <TableCell key={key} className="text-right tabular-nums px-1 py-3 max-xl:block max-xl:text-left max-xl:px-2">
+                  <span className="xl:hidden block font-semibold mb-1">{label}</span>
+                  <div className="whitespace-nowrap">{fmtBRL(b.values[key + 'Target'])}</div><div className="text-muted-foreground mt-1"><span className="block">Real.</span><span className="whitespace-nowrap">{fmtBRL(b.values[key + 'Real'])}</span></div>
                 </TableCell>) : columns.map(c => <TableCell key={c.key} className="text-right tabular-nums">{format(b.values[c.key], c.unit)}</TableCell>)}
-                {canEdit && <TableCell><Button variant="ghost" size="sm" onClick={() => openEdit(rows[i])} aria-label={`Editar plano de ${monthLabel(b.month)}`}><Pencil className="h-4 w-4" /></Button></TableCell>}
+                {canEdit && <TableCell className={view === 'resumo' ? 'px-0 max-xl:absolute max-xl:right-2 max-xl:top-2' : ''}><Button variant="ghost" size="sm" className={view === 'resumo' ? 'w-7 px-0' : ''} onClick={() => openEdit(rows[i])} aria-label={`Editar plano de ${monthLabel(b.month)}`}><Pencil className="h-4 w-4" /></Button></TableCell>}
               </TableRow>)}
-              <TableRow className="bg-muted text-foreground font-bold">
-                <TableCell className="sticky left-0 z-10 bg-muted px-2">Total do ano</TableCell>
-                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key]) => <TableCell className="text-right tabular-nums px-1" key={key}><div>{fmtBRL(totals[key + 'Target'])}</div><div className="mt-1">Real. {fmtBRL(totals[key + 'Real'])}</div></TableCell>) : columns.map(c => <TableCell key={c.key} className="text-right tabular-nums">{format(totals[c.key], c.unit)}</TableCell>)}
+              <TableRow className={`bg-muted text-foreground font-bold ${view === 'resumo' ? 'max-xl:grid max-xl:grid-cols-2 max-xl:p-2' : ''}`}>
+                <TableCell className={`sticky left-0 z-10 bg-muted px-2 ${view === 'resumo' ? 'max-xl:static max-xl:col-span-2 max-xl:block' : ''}`}>Total do ano</TableCell>
+                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key, label]) => <TableCell className="text-right tabular-nums px-1 max-xl:block max-xl:text-left max-xl:px-2" key={key}><span className="xl:hidden block mb-1">{label}</span><div className="whitespace-nowrap">{fmtBRL(totals[key + 'Target'])}</div><div className="mt-1"><span className="block">Real.</span><span className="whitespace-nowrap">{fmtBRL(totals[key + 'Real'])}</span></div></TableCell>) : columns.map(c => <TableCell key={c.key} className="text-right tabular-nums">{format(totals[c.key], c.unit)}</TableCell>)}
                 {canEdit && <TableCell />}
               </TableRow>
             </TableBody>
