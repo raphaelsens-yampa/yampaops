@@ -50,7 +50,7 @@ const REALIZED_METRICS = new Set([
 ]);
 
 interface RawMonth { ym: string; m: Record<string, number> }
-interface FourBlueMonth { newMrr: number; upsellMrr: number; churnMrr: number; downsellMrr: number; totalMrr: number; ativos: number }
+interface FourBlueMonth { newMrr: number; recoveredMrr: number; upsellMrr: number; churnMrr: number; downsellMrr: number; totalMrr: number; ativos: number }
 
 function toNum(v: unknown): number | null {
   if (v === null || v === undefined) return null;
@@ -124,19 +124,20 @@ export function useCommercialPlan(include4blue = true) {
 
     // Parcela 4blue por mês (base cliente a cliente), para o recorte Yampa x Yampa.
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-    const { data: originRows } = await (supabase as any).rpc("origin_monthly_realized", {
+    const { data: originRows } = include4blue ? { data: [] } : await (supabase as any).rpc("origin_monthly_realized", {
       p_from: `${fromMonth}-01`, p_to: today, p_as_of: today,
     });
     const fb = new Map<string, FourBlueMonth>();
     for (const r of (originRows as any[]) || []) {
       if (String(r.origem || "").toLowerCase() !== "4blue") continue;
       const ym = String(r.year_month || "").slice(0, 7);
-      const e = fb.get(ym) || { newMrr: 0, upsellMrr: 0, churnMrr: 0, downsellMrr: 0, totalMrr: 0, ativos: 0 };
+      const e = fb.get(ym) || { newMrr: 0, recoveredMrr: 0, upsellMrr: 0, churnMrr: 0, downsellMrr: 0, totalMrr: 0, ativos: 0 };
       const mrr = Number(r.mrr || 0), qtd = Number(r.qtd || 0);
       const cls = String(r.classificacao || "").toLowerCase();
       const status = String(r.status || "").toLowerCase();
       if (r.kind === "flow") {
         if (["novo pagante", "recuperado"].includes(cls)) e.newMrr += mrr;
+        if (cls === "recuperado") e.recoveredMrr += mrr;
         else if (cls === "upsell") e.upsellMrr += mrr;
         else if (cls === "downsell") e.downsellMrr += mrr;
       } else if (r.kind === "stock") {
@@ -184,7 +185,7 @@ export function useCommercialPlan(include4blue = true) {
     setSellerHistory(history);
 
     setLoading(false);
-  }, []);
+  }, [include4blue]);
 
   useEffect(() => { void loadBase(); }, [loadBase]);
 
@@ -215,6 +216,7 @@ export function useCommercialPlan(include4blue = true) {
     return {
       yearMonth: ym,
       newMrr: n,
+      recoveredMrr: sub(has("recuperados_mrr") ? m.recuperados_mrr : null, b?.recoveredMrr),
       churnMrr: c,
       netMrr: n != null && c != null ? n + (u || 0) - c - (d || 0) : null,
       upsellMrr: u,

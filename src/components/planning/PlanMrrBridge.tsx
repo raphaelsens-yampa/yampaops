@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -11,7 +10,11 @@ import {
 } from "@/components/ui/dialog";
 import { Pencil } from "lucide-react";
 import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip as ReTooltip, CartesianGrid, Legend } from "recharts";
-import { churnPctByMonth, newMrrExclUpsell, type PlanRow } from "@/lib/commercialPlan";
+import { type PlanRow } from "@/lib/commercialPlan";
+import { useSearchParams } from "react-router-dom";
+import { MRR_COLUMNS, SUMMARY_BLOCKS, mrrBreakdownTotals, planMrrBreakdown, type MarketingActuals, type MrrView } from "@/lib/planMrrBreakdown";
+import type { AnnualSettings } from "@/lib/commercialTopDown";
+import type { CampaignBenchmarks } from "@/lib/campaignBenchmarks";
 import type { CommercialPlanMonthRow } from "@/hooks/useCommercialPlan";
 
 const MONTHS_SHORT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
@@ -30,18 +33,34 @@ const fmtPct = (v: number | null | undefined) =>
 
 interface Props {
   rows: PlanRow[];
+  settings: AnnualSettings;
+  benchmarks: CampaignBenchmarks | null;
+  actuals: MarketingActuals;
+  actualsLoading?: boolean;
+  actualsError?: boolean;
+  annual?: boolean;
   loading: boolean;
   canEdit: boolean;
   onSave: (yearMonth: string, patch: Partial<CommercialPlanMonthRow>) => Promise<void>;
 }
 
-export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
+export function PlanMrrBridge({ rows, settings, benchmarks, actuals, actualsLoading, actualsError, annual = true, loading, canEdit, onSave }: Props) {
   const today = useMemo(() => monthKeyOfToday(), []);
   const [editing, setEditing] = useState<PlanRow | null>(null);
   const [form, setForm] = useState({ newMrr: "", upsell: "", churnMrr: "", deals: "", ativos: "", notes: "" });
   const [saving, setSaving] = useState(false);
 
-  const churnPct = useMemo(() => churnPctByMonth(rows), [rows]);
+  const [params, setParams] = useSearchParams();
+  const views: Array<[MrrView, string]> = [['resumo', 'Resumo'], ['marketing', 'Marketing'], ['receita', 'Receita'], ['saidas', 'Saídas e resultado'], ['completa', 'Completa']];
+  const selected = params.get('mrrView') ?? localStorage.getItem('planning-mrr-view') ?? 'resumo';
+  const view = views.some(([key]) => key === selected) ? selected : 'resumo';
+  const choose = (v: MrrView) => { localStorage.setItem('planning-mrr-view', v); setParams(p => { p.set('mrrView', v); return p; }, { replace: true }); };
+  const breakdown = useMemo(() => planMrrBreakdown(rows, settings, benchmarks, actuals, annual), [rows, settings, benchmarks, actuals, annual]);
+  const totals = useMemo(() => mrrBreakdownTotals(breakdown), [breakdown]);
+  const columns = MRR_COLUMNS.filter(c => view === 'completa' || c.view === view);
+  const groups: Array<{label: string; count: number}> = [];
+  columns.forEach(c => { if (groups.at(-1)?.label === c.group) groups.at(-1)!.count++; else groups.push({label: c.group, count: 1}); });
+  const format = (v: number | null | undefined, unit = 'money') => unit === 'money' ? fmtBRL(v) : unit === 'pct' ? fmtRate(v) : v == null ? '—' : Math.round(v).toLocaleString('pt-BR');
   const chartData = useMemo(
     () =>
       rows.map((r) => ({
@@ -86,13 +105,13 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
   }
 
   return (
-    <Card>
+    <Card data-testid="plan-mrr-bridge">
       <CardContent className="pt-6 space-y-4">
         <div>
           <h3 className="font-heading font-semibold text-base">Plano de MRR (bridge mensal)</h3>
           <p className="text-sm text-muted-foreground">
-            New MRR (sem Upsell), Upsell, Churn MRR, Downsell e MRR previsto por mês.
-            Net MRR = New MRR + Upsell − Churn MRR − Downsell. Meses fechados ancoram no realizado oficial (Metabase).
+            New MRR = Campanhas + Freetrials + Recuperação + Cross-sell + Parcerias.
+            Net MRR = New MRR + Upsell − Churn MRR − Downsell. Meses fechados mantêm o total oficial do Metabase.
           </p>
         </div>
 
@@ -110,79 +129,49 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
           </ResponsiveContainer>
         </div>
 
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {SUMMARY_BLOCKS.map(([key, label]) => <div key={key} className="rounded-lg border bg-muted/20 p-3">
+            <p className="text-xs font-semibold text-muted-foreground">{label} · ano</p>
+            <p className="text-lg font-semibold tabular-nums mt-1">{fmtBRL(totals[key + 'Target'])}</p>
+            <p className="text-xs mt-1">Real. {fmtBRL(totals[key + 'Real'])}</p>
+            <p className="text-xs text-muted-foreground">Ating. {fmtPct(totals[key + 'Real'] != null && totals[key + 'Target'] > 0 ? totals[key + 'Real'] / totals[key + 'Target'] : null)}</p>
+          </div>)}
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Visões do Plano de MRR">
+          {views.map(([v, label]) => <Button key={v} size="sm" variant={view === v ? 'default' : 'outline'} aria-pressed={view === v} onClick={() => choose(v)}>{label}</Button>)}
+        </div>
+        <p className="text-xs text-muted-foreground">Alvo e Real. ficam juntos. Recuperação e Cross-sell estão abertos, sem somar duas vezes no New MRR. Parcerias = 4blue e outros.</p>
+        {actualsLoading && <p className="text-sm text-muted-foreground">Carregando realizados por operação...</p>}
+        {actualsError && <p role="alert" className="text-sm text-destructive">Não foi possível carregar os realizados de Marketing, Cross-sell e Parcerias. Esses campos estão indisponíveis.</p>}
+        {breakdown.some(r => r.difference != null && Math.abs(r.difference) > 0.01) && <p role="status" className="text-xs text-muted-foreground">Diferença entre a abertura paga e o New MRR oficial: {breakdown.filter(r => r.difference != null && Math.abs(r.difference) > 0.01).map(r => `${monthLabel(r.month)}: ${fmtBRL(r.difference)}`).join('; ')}. Não atribuída a nenhuma origem.</p>}
+        <div className="max-h-[620px] overflow-auto rounded-lg border [&>div]:overflow-visible">
+          <Table aria-label="Plano de MRR por operação" className={view === 'resumo' ? 'min-w-[850px] md:min-w-0 table-fixed text-xs' : 'text-xs whitespace-nowrap'}>
+            <TableHeader className="sticky top-0 z-20 bg-card">
               <TableRow>
-                <TableHead>Mês</TableHead>
-                <TableHead className="text-right">Taxa (a.m.)</TableHead>
-                <TableHead className="text-right">New MRR alvo</TableHead>
-                <TableHead className="text-right">Real. New MRR</TableHead>
-                <TableHead className="text-right">Atingimento</TableHead>
-                <TableHead className="text-right">Upsell alvo</TableHead>
-                <TableHead className="text-right">Real. Upsell</TableHead>
-                <TableHead className="text-right">Ating. Upsell</TableHead>
-                <TableHead className="text-right">Churn MRR alvo</TableHead>
-                <TableHead className="text-right">Real. Churn MRR</TableHead>
-                <TableHead className="text-right">Churn % alvo</TableHead>
-                <TableHead className="text-right">Real. Churn %</TableHead>
-                <TableHead className="text-right">Downsell alvo</TableHead>
-                <TableHead className="text-right">Real. Downsell</TableHead>
-                <TableHead className="text-right">Net MRR alvo</TableHead>
-                <TableHead className="text-right">MRR fim previsto</TableHead>
-                <TableHead className="text-right">Real. MRR fim</TableHead>
-                {canEdit && <TableHead className="w-10" />}
+                <TableHead rowSpan={view === 'resumo' ? 1 : 2} className="sticky left-0 z-30 bg-card w-20">Mês</TableHead>
+                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key, label]) => <TableHead className="text-right px-1" key={key}>{label}</TableHead>) : groups.map((g, i) => <TableHead colSpan={g.count} key={i} className="text-center bg-primary/10 text-foreground border-l">{g.label}</TableHead>)}
+                {canEdit && <TableHead rowSpan={view === 'resumo' ? 1 : 2} className="w-10" />}
               </TableRow>
+              {view !== 'resumo' && <TableRow>{columns.map(c => <TableHead key={c.key} className="text-right">{c.label}</TableHead>)}</TableRow>}
             </TableHeader>
             <TableBody>
-              {loading && (
-                <TableRow><TableCell colSpan={canEdit ? 18 : 17} className="text-center text-muted-foreground">Carregando plano...</TableCell></TableRow>
-              )}
-              {!loading && rows.map((r, i) => {
-                const isCurrent = r.yearMonth === today;
-                const past = r.yearMonth < today;
-                const newMrrTarget = newMrrExclUpsell(r);
-                const achievement = newMrrTarget && r.realized?.newMrr != null
-                  ? r.realized.newMrr / newMrrTarget
-                  : null;
-                const upsellAch = r.upsellTarget && r.realized?.upsellMrr != null
-                  ? r.realized.upsellMrr / r.upsellTarget
-                  : null;
-                return (
-                  <TableRow key={r.yearMonth} className={isCurrent ? "bg-muted/40 font-medium" : past ? "text-muted-foreground" : ""}>
-                    <TableCell className="whitespace-nowrap">
-                      {monthLabel(r.yearMonth)}
-                      {isCurrent && <Badge variant="outline" className="ml-2">vigente</Badge>}
-                    </TableCell>
-                    <TableCell className="text-right">{r.growthPct.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%</TableCell>
-                    <TableCell className="text-right">{fmtBRL(newMrrTarget)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.realized?.newMrr)}</TableCell>
-                    <TableCell className="text-right">{fmtPct(achievement)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.upsellTarget)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.realized?.upsellMrr)}</TableCell>
-                    <TableCell className="text-right">{fmtPct(upsellAch)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.churnMrrTarget)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.realized?.churnMrr)}</TableCell>
-                    <TableCell className="text-right">{fmtRate(churnPct[i]?.target)}</TableCell>
-                    <TableCell className="text-right">{fmtRate(churnPct[i]?.realized)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.downsellMrrTarget)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.realized?.downsellMrr)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.netMrrTarget)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.mrrEnd)}</TableCell>
-                    <TableCell className="text-right">{fmtBRL(r.realized?.totalMrr)}</TableCell>
-                    {canEdit && (
-                      <TableCell className="text-right">
-                        <Button variant="ghost" size="sm" onClick={() => openEdit(r)} aria-label={`Editar plano de ${monthLabel(r.yearMonth)}`}>
-                          <Pencil className="h-4 w-4" />
-                        </Button>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                );
-              })}
+              {loading && <TableRow><TableCell colSpan={columns.length + 2}>Carregando plano...</TableCell></TableRow>}
+              {!loading && breakdown.map((b, i) => <TableRow key={b.month} className={b.month === today ? 'bg-muted/40' : ''}>
+                <TableCell className="sticky left-0 z-10 bg-card font-medium px-2">{monthLabel(b.month)}</TableCell>
+                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key]) => <TableCell key={key} className="text-right tabular-nums px-1 py-3">
+                  <div>{fmtBRL(b.values[key + 'Target'])}</div><div className="text-muted-foreground mt-1">Real. {fmtBRL(b.values[key + 'Real'])}</div>
+                </TableCell>) : columns.map(c => <TableCell key={c.key} className="text-right tabular-nums">{format(b.values[c.key], c.unit)}</TableCell>)}
+                {canEdit && <TableCell><Button variant="ghost" size="sm" onClick={() => openEdit(rows[i])} aria-label={`Editar plano de ${monthLabel(b.month)}`}><Pencil className="h-4 w-4" /></Button></TableCell>}
+              </TableRow>)}
+              <TableRow className="bg-muted text-foreground font-bold">
+                <TableCell className="sticky left-0 z-10 bg-muted px-2">Total do ano</TableCell>
+                {view === 'resumo' ? SUMMARY_BLOCKS.map(([key]) => <TableCell className="text-right tabular-nums px-1" key={key}><div>{fmtBRL(totals[key + 'Target'])}</div><div className="mt-1">Real. {fmtBRL(totals[key + 'Real'])}</div></TableCell>) : columns.map(c => <TableCell key={c.key} className="text-right tabular-nums">{format(totals[c.key], c.unit)}</TableCell>)}
+                {canEdit && <TableCell />}
+              </TableRow>
             </TableBody>
           </Table>
         </div>
+        <p className="text-xs text-muted-foreground">Totais: soma de fluxos e volumes; médias dos percentuais disponíveis; MRR fim é o último mês disponível. Real. conversão compara vendas e entradas do mesmo mês, não uma safra. Leads realizados vêm do Histórico de Campanhas; Freetrials são iniciados no mês. Sem registro = —.</p>
 
         <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
           <DialogContent>
@@ -198,7 +187,7 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
                 <Input id="plan-new-mrr" inputMode="decimal" value={form.newMrr} onChange={(e) => setForm({ ...form, newMrr: e.target.value })} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="plan-upsell">Upsell (R$, dentro do New MRR)</Label>
+                <Label htmlFor="plan-upsell">Upsell (R$, dentro das entradas totais)</Label>
                 <Input id="plan-upsell" inputMode="decimal" value={form.upsell} onChange={(e) => setForm({ ...form, upsell: e.target.value })} />
               </div>
               <div className="space-y-1.5">
@@ -231,5 +220,5 @@ export function PlanMrrBridge({ rows, loading, canEdit, onSave }: Props) {
 
 export function monthKeyOfToday(): string {
   const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 7);
 }

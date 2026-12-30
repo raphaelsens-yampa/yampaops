@@ -2,7 +2,7 @@
  * Abas do Planejamento Comercial para exportação (Google Sheets).
  * Só organiza números já calculados pelos helpers do planejamento; não recalcula regras.
  */
-import { churnPctByMonth, newMrrExclUpsell, type PlanRow } from './commercialPlan';
+import { type PlanRow } from './commercialPlan';
 import type { SellerLite } from '@/hooks/useCommercialPlan';
 import { ORIGIN_LABELS, capacityForMonth, fourBlueQuantity, headcountForMonth, originSplitForMonth, type AnnualSettings } from './commercialTopDown';
 import type { PlannedHire, QuotaMonthView } from './annualQuotas';
@@ -12,6 +12,7 @@ import { PLAN_FAMILY_NAMES } from './planFamilies';
 import { sellerEffort } from './commercialEfficiency';
 import { SCENARIOS, type Scenario, type TrackProjection } from './baseExpansion';
 import { originConversionAnalysis } from './originConversion';
+import { MRR_COLUMNS, planMrrBreakdown, mrrBreakdownTotals, type MarketingActuals } from './planMrrBreakdown';
 import { CAMPAIGN_ARPA, type CampaignBenchmarks } from './campaignBenchmarks';
 
 export type SheetCell = string | number | null;
@@ -49,6 +50,7 @@ export interface PlanningExportInput {
   expansion: ExpansionExport | null;
   /** Médias do Histórico de Campanhas; null = indisponíveis. */
   campaignBenchmarks?: CampaignBenchmarks | null;
+  marketingActuals?: MarketingActuals;
   unsavedAssumptions: boolean;
   generatedAt: string;
 }
@@ -79,28 +81,19 @@ export function buildPlanningSheets(input: PlanningExportInput): SheetTab[] {
   const splits = rows.map((row) => originSplitForMonth(s, idx(row), row.newMrrTarget || 0));
   const names = new Map<string, string>([...sellers.map((x) => [x.id, x.name] as [string, string]), ...hires.map((h) => [h.id, h.name] as [string, string])]);
 
-  const churn = churnPctByMonth(rows);
-  const ach = (real: number | null | undefined, goal: number | null | undefined) => (real == null || !goal ? null : pct((real / goal) * 100));
-  /** Soma do realizado; vazio enquanto nenhum mês tiver realizado. */
-  const sumReal = (pick: (row: PlanRow) => number | null | undefined) => (rows.some((x) => pick(x) != null) ? r(total(rows.map(pick))) : null);
+  const detail = planMrrBreakdown(rows, s, input.campaignBenchmarks ?? null, input.marketingActuals ?? {});
+  const totals = mrrBreakdownTotals(detail);
+  const asCell = (key: string, unit: string, values: Record<string, number | null>): BodyCell => unit === 'money' ? r(values[key]) : unit === 'pct' ? pct(values[key]) : int(values[key]);
   const plano = tab('Plano de MRR', [
     `Planejamento Comercial ${year} · exportado em ${input.generatedAt}`,
-    `Meta Geral de MRR em 31/12/${year}: R$ ${int(target)!.toLocaleString('pt-BR')} — conta todos os canais (4blue, Campanhas etc.).`,
+    `Meta Geral de MRR em 31/12/${year}: R$ ${int(target)!.toLocaleString('pt-BR')} — todos os canais.`,
     ...note,
-    'New MRR está separado do Upsell: Net MRR = New MRR + Upsell − Churn MRR − Downsell. Churn % = Churn MRR ÷ MRR do fim do mês anterior (em janeiro, o fechamento de dezembro informado nas Premissas). Atingimento = realizado ÷ alvo. Na linha de totais, Taxa % a.m. e Churn % trazem a média do ano.',
-  ], ['Mês', 'MRR inicial', 'Taxa % a.m.', 'New MRR alvo', 'Real. New MRR', 'Atingimento %', 'Upsell alvo', 'Real. Upsell', 'Ating. Upsell %', 'Churn MRR alvo', 'Real. Churn MRR', 'Churn % alvo', 'Real. Churn %', 'Downsell alvo', 'Real. Downsell', 'Net MRR alvo', 'MRR fim previsto', 'Real. MRR fim'], [
-    ...rows.map((row, i): BodyCell[] => {
-      const newMrr = newMrrExclUpsell(row);
-      return [
-        label(row.yearMonth), r(row.mrrStart), pct(row.growthPct),
-        r(newMrr), r(row.realized?.newMrr), ach(row.realized?.newMrr, newMrr),
-        r(row.upsellTarget), r(row.realized?.upsellMrr), ach(row.realized?.upsellMrr, row.upsellTarget),
-        r(row.churnMrrTarget), r(row.realized?.churnMrr), pct(churn[i].target), pct(churn[i].realized),
-        r(row.downsellMrrTarget), r(row.realized?.downsellMrr),
-        r(row.netMrrTarget), r(row.mrrEnd), r(row.realized?.totalMrr),
-      ];
-    }),
-    ['Total do ano', r(rows[0]?.mrrStart), average(rows.map((x) => x.growthPct)), r(total(rows.map(newMrrExclUpsell))), sumReal((x) => x.realized?.newMrr), null, r(total(rows.map((x) => x.upsellTarget))), sumReal((x) => x.realized?.upsellMrr), null, r(total(rows.map((x) => x.churnMrrTarget))), sumReal((x) => x.realized?.churnMrr), average(churn.map((c) => c.target)), average(churn.map((c) => c.realized)), r(total(rows.map((x) => x.downsellMrrTarget))), sumReal((x) => x.realized?.downsellMrr), r(total(rows.map((x) => x.netMrrTarget))), r(rows[rows.length - 1]?.mrrEnd), null],
+    'New MRR = Campanhas + Freetrials + Recuperação + Cross-sell + Parcerias (4blue e outros). Net MRR = New MRR + Upsell − Churn MRR − Downsell. Cross-sell = vendas de Complementos. Recuperação oficial do Metabase; abertura de vendas por pagamentos confirmados. Diferenças não são atribuídas a outra origem.',
+    'Leads realizados vêm do Histórico de Campanhas; Freetrials são iniciados no mês. Conversão realizada = vendas ÷ entradas do mesmo mês, não uma safra. Sem registro = célula vazia. Totais: soma dos fluxos/volumes, média dos percentuais; estoque inicial/último MRR fim. Churn % usa MRR fim do mês anterior (janeiro usa dezembro das Premissas).',
+    ...detail.filter(x => x.difference != null && Math.abs(x.difference) > 0.01).map(x => `Diferença não classificada ${label(x.month)}: R$ ${int(x.difference)} entre abertura paga e New MRR oficial.`),
+  ], ['Mês', ...MRR_COLUMNS.map(c => c.label)], [
+    ...detail.map(x => [label(x.month), ...MRR_COLUMNS.map(c => asCell(c.key, c.unit, x.values))]),
+    ['Total do ano', ...MRR_COLUMNS.map(c => asCell(c.key, c.unit, totals))],
   ]);
 
   const qty4 = splits.map((split) => fourBlueQuantity(split[5], s.fourBlueTicket));

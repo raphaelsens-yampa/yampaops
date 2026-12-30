@@ -67,8 +67,8 @@ async function currentSheet(): Promise<CurrentSheet | null> {
 
 /** Grava as abas na planilha: reaproveita as de mesmo nome (limpando valores e formatos) e cria as que faltam. */
 async function writeTabs(id: string, title: string, tabs: Tab[], removeOthers: boolean) {
-  const meta = await gateway("Google Sheets", "GET", `/spreadsheets/${id}?fields=sheets.properties(sheetId,title)`);
-  const existing = (meta.sheets ?? []).map((s: any) => s.properties as { sheetId: number; title: string });
+  const meta = await gateway("Google Sheets", "GET", `/spreadsheets/${id}?fields=sheets.properties(sheetId,title,gridProperties)`);
+  const existing = (meta.sheets ?? []).map((s: any) => s.properties as { sheetId: number; title: string; gridProperties?: { rowCount?: number; columnCount?: number } });
   const used = new Set<number>(existing.map((s: { sheetId: number }) => s.sheetId));
   const widthOf = (t: Tab) => Math.max(...t.rows.map((row) => row.length), 1);
   const ids: number[] = [];
@@ -79,7 +79,7 @@ async function writeTabs(id: string, title: string, tabs: Tab[], removeOthers: b
       ids.push(found.sheetId);
       structure.push({ unmergeCells: { range: { sheetId: found.sheetId } } });
       structure.push({ updateCells: { range: { sheetId: found.sheetId }, fields: "*" } });
-      structure.push({ updateSheetProperties: { properties: { sheetId: found.sheetId, index, gridProperties: { frozenRowCount: t.headerRow + 1 } }, fields: "index,gridProperties.frozenRowCount" } });
+      structure.push({ updateSheetProperties: { properties: { sheetId: found.sheetId, index, gridProperties: { frozenRowCount: t.headerRow + 1, rowCount: Math.max(found.gridProperties?.rowCount ?? 1000, t.rows.length + 50), columnCount: Math.max(found.gridProperties?.columnCount ?? 26, widthOf(t)) } }, fields: "index,gridProperties.frozenRowCount,gridProperties.rowCount,gridProperties.columnCount" } });
     } else {
       let sheetId = 0;
       do { sheetId = 1 + Math.floor(Math.random() * 2_000_000_000); } while (used.has(sheetId));

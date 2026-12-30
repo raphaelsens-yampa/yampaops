@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildPlanningSheets, type PlanningExportInput } from '@/lib/planningSheetsExport';
 import { buildAnnualPlan, type AnnualSettings } from '@/lib/commercialTopDown';
+import { MRR_COLUMNS } from '@/lib/planMrrBreakdown';
 import { annualQuotaView, plannedHires } from '@/lib/annualQuotas';
 
 const settings: AnnualSettings = {
@@ -21,6 +22,7 @@ function input(extra: Partial<PlanningExportInput> = {}): PlanningExportInput {
     expansion: null, unsavedAssumptions: false, generatedAt: '29/12/2026', ...extra,
   };
 }
+const col = (name: string) => 1 + MRR_COLUMNS.findIndex(c => c.label === name);
 const byTitle = (tabs: ReturnType<typeof buildPlanningSheets>, title: string) => tabs.find((t) => t.title === title)!;
 const body = (t: ReturnType<typeof buildPlanningSheets>[number]) => t.rows.slice(t.headerRow + 1);
 
@@ -32,27 +34,27 @@ describe('Exportação do Planejamento Comercial', () => {
     const rows = body(byTitle(buildPlanningSheets(input()), 'Plano de MRR'));
     expect(rows).toHaveLength(13);
     expect(rows[0][1]).toBe(330000);
-    expect(rows[11][16]).toBe(462000);
-    expect(rows[12][15]).toBe(132000);
+    expect(rows[11][col('MRR fim previsto')]).toBe(462000);
+    expect(rows[12][col('Net MRR alvo')]).toBe(132000);
   });
   it('plano de MRR separa New MRR do Upsell, inclui Downsell e fecha Net MRR = New + Upsell − Churn − Downsell', () => {
     const withDownsell = { ...settings, downsellMrr: 1000 };
     const rows = buildAnnualPlan(2027, 462000, withDownsell);
     const t = byTitle(buildPlanningSheets(input({ settings: withDownsell, rows })), 'Plano de MRR');
-    expect(t.rows[t.headerRow]).toEqual(['Mês', 'MRR inicial', 'Taxa % a.m.', 'New MRR alvo', 'Real. New MRR', 'Atingimento %', 'Upsell alvo', 'Real. Upsell', 'Ating. Upsell %', 'Churn MRR alvo', 'Real. Churn MRR', 'Churn % alvo', 'Real. Churn %', 'Downsell alvo', 'Real. Downsell', 'Net MRR alvo', 'MRR fim previsto', 'Real. MRR fim']);
+    expect(t.rows[t.headerRow]).toEqual(['Mês', ...MRR_COLUMNS.map(c => c.label)]);
     const jan = body(t)[0];
-    expect(jan[13]).toBe(1000);
-    expect((jan[3] as number) + (jan[6] as number) - (jan[9] as number) - (jan[13] as number)).toBe(jan[15]);
+    expect(jan[col('Downsell alvo')]).toBe(1000);
+    expect((jan[col('New MRR alvo')] as number) + (jan[col('Upsell alvo')] as number) - (jan[col('Churn MRR alvo')] as number) - (jan[col('Downsell alvo')] as number)).toBe(jan[col('Net MRR alvo')]);
   });
   it('Churn % alvo de janeiro usa o fechamento de dezembro das Premissas; os demais, o MRR fim previsto do mês anterior', () => {
     const base = input();
     const realized = { yearMonth: '2027-01', newMrr: 30000, churnMrr: 16500, downsellMrr: 500, netMrr: 13000, upsellMrr: null, totalMrr: 343500, ativos: null };
     const rows = body(byTitle(buildPlanningSheets({ ...base, rows: base.rows.map((x, i) => (i === 0 ? { ...x, realized } : x)) }), 'Plano de MRR'));
-    expect(rows[0][11]).toBe(6.06); // 20.000 ÷ 330.000
-    expect(rows[1][11]).toBe(Math.round((20000 / base.rows[0].mrrEnd!) * 10000) / 100);
-    expect(rows[0][12]).toBe(5); // 16.500 ÷ 330.000
-    expect(rows[0][4]).toBe(30000);
-    expect(rows[0][14]).toBe(500);
+    expect(rows[0][col('Churn % alvo')]).toBe(6.06); // 20.000 ÷ 330.000
+    expect(rows[1][col('Churn % alvo')]).toBe(Math.round((20000 / base.rows[0].mrrEnd!) * 10000) / 100);
+    expect(rows[0][col('Real. Churn %')]).toBe(5); // 16.500 ÷ 330.000
+    expect(rows[0][col('Real. New MRR')]).toBe(30000);
+    expect(rows[0][col('Real. Downsell')]).toBe(500);
   });
   it('mês sem campanha zera Novo · Campanha e o split conserva o New MRR do mês', () => {
     const t = byTitle(buildPlanningSheets(input()), 'Split por origem');
@@ -64,7 +66,9 @@ describe('Exportação do Planejamento Comercial', () => {
   });
   it('marca como moeda só as colunas de dinheiro (MRR), nunca percentuais, quantidades ou textos', () => {
     const tabs = buildPlanningSheets(input());
-    expect(byTitle(tabs, 'Plano de MRR').moneyColumns).toEqual([1, 3, 6, 9, 13, 15, 16]);
+    const planTab = byTitle(tabs, 'Plano de MRR');
+    for (const i of planTab.moneyColumns) expect(MRR_COLUMNS[i - 1].unit).toBe('money');
+    for (const name of ['New MRR Campanhas alvo', 'Recuperação MRR alvo', 'Cross-sell alvo', 'Parcerias MRR alvo']) expect(planTab.moneyColumns).toContain(col(name));
     expect(byTitle(tabs, 'Split por origem').moneyColumns).toEqual([2, 3, 4, 5, 6, 7, 9]);
     expect(byTitle(tabs, 'Premissas').moneyColumns).toEqual([]);
     expect(byTitle(tabs, 'Quotas por vendedor').moneyColumns).toEqual([1, 2, 3, 4, 5, 6]);
@@ -114,8 +118,8 @@ describe('Exportação do Planejamento Comercial', () => {
     const rows = body(plano);
     const mean = (col: number) => Math.round((rows.slice(0, 12).reduce((a, row) => a + (row[col] as number), 0) / 12) * 100) / 100;
     expect(rows[12][2]).toBeCloseTo(mean(2), 1);
-    expect(rows[12][11]).toBeCloseTo(mean(11), 1);
-    expect(rows[12][12]).toBeNull();
+    expect(rows[12][col('Churn % alvo')]).toBeCloseTo(mean(col('Churn % alvo')), 1);
+    expect(rows[12][col('Real. Churn %')]).toBeNull();
     for (const t of tabs) for (const i of t.totalRows) expect(String(t.rows[i][0])).toMatch(/^Total/);
     expect(byTitle(tabs, 'Split por origem').totalRows).toHaveLength(1);
     expect(byTitle(tabs, 'Equipe e esforco').totalRows).toEqual([]);

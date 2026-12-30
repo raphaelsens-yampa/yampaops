@@ -1,5 +1,11 @@
 # Roadmap
 
+## Plano de MRR — operação completa
+- [x] Conferir fontes e abrir os cálculos de Marketing, Recuperação, Cross-sell e Parcerias
+- [x] Refazer a navegação com visões e metas/realizados por bloco
+- [x] Atualizar Sheets: 459 testes passaram; cinco visões e celular conferidos; planilha nova e atualização no mesmo link verificadas
+
+
 ## Origem vs Conversão (29/12/2026)
 - [x] Seção própria no Planejamento Comercial com resumo anual e detalhe mensal por origem
 - [x] Aba Origem vs Conversão na exportação para Google Sheets

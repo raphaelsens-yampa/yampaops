@@ -21,6 +21,8 @@ export interface RealizedMonth {
   yearMonth: string; // "YYYY-MM"
   /** Novas vendas + recuperados (sem Upsell). */
   newMrr: number | null;
+  /** Recuperações oficiais, abertas sem alterar o total de New MRR. */
+  recoveredMrr?: number | null;
   /** Churn de cancelamentos (sem Downsell). */
   churnMrr: number | null;
   netMrr: number | null;

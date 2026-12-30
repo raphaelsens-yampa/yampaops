@@ -1,3 +1,4 @@
+import { planningMarketingActualsQuery, usePlanningMarketingActuals } from "@/hooks/usePlanningMarketingActuals";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -13,7 +14,7 @@ import {
   useFunnelKpis,
   useSellerMonthHistory,
 } from "@/hooks/useCommercialPlan";
-import { buildPlanMonths, growthPctForMonth, planWindow } from "@/lib/commercialPlan";
+import { addMonths, buildPlanMonths, growthPctForMonth, planWindow } from "@/lib/commercialPlan";
 import { averageFunnelKpis } from "@/lib/commercialPlan";
 import { PlanMrrBridge } from "@/components/planning/PlanMrrBridge";
 import { QuotasPanel } from "@/components/planning/QuotasPanel";
@@ -105,6 +106,9 @@ export default function CommercialPlanningPage() {
   const rows = useMemo(() => topDownActive && annualSettings
     ? buildAnnualPlan(2027, annual.query.data!.target, annualSettings).map(r => ({ ...r, realized: plan.realized.find(m => m.yearMonth === r.yearMonth) || null }))
     : monthlyRows, [topDownActive, annualSettings, annual.query.data, monthlyRows, plan.realized]);
+  const marketingFrom = rows[0]?.yearMonth ?? "2027-01";
+  const marketingTo = addMonths(rows[rows.length - 1]?.yearMonth ?? "2027-12", 1);
+  const marketingActuals = usePlanningMarketingActuals(marketingFrom, marketingTo);
   const decemberSeed = monthlyRows.find(r => r.yearMonth === "2026-12")?.mrrEnd ?? null;
 
 
@@ -245,11 +249,12 @@ export default function CommercialPlanningPage() {
       try { benchmarks = await queryClient.fetchQuery(campaignBenchmarksQuery); } catch { benchmarksFailed = true; }
 
       const now = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+      const exportActuals = await queryClient.fetchQuery(planningMarketingActualsQuery("2027-01", "2028-01"));
       const sheets = buildPlanningSheets({
         year: 2027, target: draft.target, settings, rows: yearRows, sellers: enabled, hires,
         quotaView: annualQuotaView(yearRows, enabled, quotas.data, sellerHistory.byMonth, currentMonth, settings.quotaWindowMonths ?? 6, {}, hires, settings.hireQuotas),
         assumptions: buildAssumptionCatalog({ draft, ...assumptionContext }),
-        expansion: expansionExport, campaignBenchmarks: benchmarks, unsavedAssumptions: !!edits, generatedAt: now,
+        expansion: expansionExport, campaignBenchmarks: benchmarks, marketingActuals: exportActuals, unsavedAssumptions: !!edits, generatedAt: now,
       });
       const { data, error } = await supabase.functions.invoke("planning-sheets-export", {
         body: { action: "export", mode, title: `Planejamento Comercial 2027 — ${now}`, sheets },
@@ -413,7 +418,13 @@ export default function CommercialPlanningPage() {
             {<CommercialTopDownPanel annual={annual} rows={rows} seed={decemberSeed} avgChurn={plan.avgChurn} sellers={plan.sellers} canEdit={canEdit} />}
             {originConversionRows.length > 0 && <OriginConversionPanel rows={originConversionRows} settings={draft.settings} benchmarks={campaignBench.data ?? null} benchmarksState={campaignBench.isError ? "error" : campaignBench.isLoading ? "loading" : "ready"} />}
             <PlanMrrBridge
-              rows={rows}
+              rows={edits && topDownActive ? originConversionRows.map(r => ({ ...r, realized: plan.realized.find(m => m.yearMonth === r.yearMonth) ?? null })) : rows}
+              settings={draft.settings}
+              benchmarks={campaignBench.data ?? null}
+              actuals={marketingActuals.data ?? {}}
+              actualsLoading={marketingActuals.isLoading}
+              actualsError={marketingActuals.isError}
+              annual={topDownActive}
               loading={plan.loading}
               canEdit={canEdit && !topDownActive}
               onSave={plan.saveOverride}
