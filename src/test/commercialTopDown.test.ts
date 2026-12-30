@@ -1,5 +1,5 @@
 import { describe,expect,it } from 'vitest';
-import { suggestedCampaignMrr,monthlyOriginSplit,originSplitForMonth,allocateMoney,buildAnnualPlan,capacityForMonth,headcountForMonth,monthlyHires,planningOrigin,roundMrr,normalizeAnnual,fourBlueQuantity,activePlanningSellers,validateAnnual,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
+import { suggestedCampaignMrr,monthlyOriginSplit,originSplitForMonth,allocateMoney,buildAnnualPlan,capacityForMonth,headcountForMonth,monthlyHires,planningOrigin,roundMrr,normalizeAnnual,fourBlueQuantity,activePlanningSellers,validateAnnual,lockedRatesEndMrr,monthlyGrowthRates,type AnnualSettings,type PlanningConversion } from '@/lib/commercialTopDown';
 const settings:AnnualSettings={enabled:true,startMrr:320000,churnMrr:18000,weights:Array(12).fill(1),shares:[30,30,20,10,10,0],sellerIds:['a','b'],capacity:10000,rampPct:100,extraHeadcount:0};
 const ctx={couponIds:new Set(['promo']),manualByEmail:new Map<string,boolean>()};
 const sale:PlanningConversion={customer_email:'cliente@teste.com',origem_cliente:'yampa',coupon_id:null,payment_status:'paid',conversion_type:'new',mrr:300,mrr_net:279};
@@ -188,5 +188,40 @@ describe('campanha no mês',()=>{
     expect(validateAnnual(462000,{...base,planMixByMonth:mix.map((r,i)=>i===4?[20,40,10,10,10]:r)})).toContain('maio');
     expect(validateAnnual(462000,{...base,planMixByMonth:mix.slice(1)})).not.toBeNull();
     expect(validateAnnual(462000,{...base,planTickets:[0,null,null,null,null]})).not.toBeNull();
+  });
+});
+
+describe('taxas de crescimento mensais', () => {
+  const base: AnnualSettings = { enabled: true, startMrr: 318000, churnMrr: 18000, weights: [2,1,2,1,2,1,2,1,2,1,2,1], shares: [30,30,20,10,10,0], sellerIds: ['a'], capacity: null, rampPct: 100 };
+  const end = (rows: ReturnType<typeof buildAnnualPlan>) => rows[11].mrrEnd;
+  it('sem taxa travada mantém a distribuição atual', () => {
+    expect(buildAnnualPlan(2027, 484000, { ...base, growthPctByMonth: Array(12).fill(null) })).toEqual(buildAnnualPlan(2027, 484000, base));
+  });
+  it('trava os meses informados e recalcula os demais na mesma proporção, fechando a meta', () => {
+    const rows = buildAnnualPlan(2027, 484000, { ...base, growthPctByMonth: [1.5, 1.75, 2, ...Array(9).fill(null)] });
+    expect(rows[0].growthPct).toBeCloseTo(1.5, 3);
+    expect(rows[1].growthPct).toBeCloseTo(1.75, 3);
+    expect(rows[2].growthPct).toBeCloseTo(2, 3);
+    expect(rows[0].mrrEnd).toBe(322770);
+    expect(end(rows)).toBe(484000);
+    // Abr tem peso 1 e Mai peso 2: a proporção original entre os automáticos se mantém.
+    expect(rows[4].netMrrTarget! / rows[3].netMrrTarget!).toBeCloseTo(2, 3);
+  });
+  it('mês travado no meio usa o MRR do mês anterior já recalculado', () => {
+    const rows = buildAnnualPlan(2027, 484000, { ...base, growthPctByMonth: [null, null, null, null, null, 2, ...Array(6).fill(null)] });
+    expect(rows[5].netMrrTarget).toBeCloseTo(rows[5].mrrStart! * 0.02, 1);
+    expect(end(rows)).toBe(484000);
+  });
+  it('com os 12 meses travados exige que a meta bata com as taxas', () => {
+    const all = { ...base, growthPctByMonth: Array(12).fill(2) };
+    expect(validateAnnual(484000, all)).toContain('dezembro fecha em');
+    const fit = Math.round(lockedRatesEndMrr(all));
+    expect(validateAnnual(fit, all)).toBeNull();
+    expect(end(buildAnnualPlan(2027, fit, all))).toBe(fit);
+    expect(monthlyGrowthRates(fit, all)!.every(r => Math.abs(r - 2) < 0.01)).toBe(true);
+  });
+  it('recusa taxas travadas que passam da meta ou fora de 0–100%', () => {
+    expect(validateAnnual(330000, { ...base, growthPctByMonth: [10, ...Array(11).fill(null)] })).toContain('acima da meta');
+    expect(validateAnnual(484000, { ...base, growthPctByMonth: [-1, ...Array(11).fill(null)] })).toContain('entre 0% e 100%');
   });
 });

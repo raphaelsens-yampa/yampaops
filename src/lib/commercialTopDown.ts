@@ -16,7 +16,10 @@ export interface AnnualSettings {
   churnMrr: number;
   /** Downsell MRR mensal previsto; ausente = 0. */
   downsellMrr?: number;
+  /** Distribuição base do crescimento líquido (sazonalidade); vale para os meses sem taxa travada. */
   weights: number[];
+  /** Taxa de crescimento travada em cada mês (% a.m. sobre o MRR do mês anterior); null = automático. */
+  growthPctByMonth?: Array<number | null>;
   shares: number[];
   sellerIds: string[];
   capacity: number | null;
@@ -58,7 +61,7 @@ function campaignIssue(target: number, s: Partial<AnnualSettings>): string | nul
   if (on !== undefined && (!Array.isArray(on) || on.length !== 12 || on.some(v => typeof v !== 'boolean'))) return 'Informe Sim ou Não para a campanha em cada um dos 12 meses.';
   if (mrr !== undefined && (!Array.isArray(mrr) || mrr.length !== 12 || mrr.some(v => v != null && (!Number.isFinite(v) || v < 0)))) return 'O MRR esperado com campanhas deve ser um valor não negativo ou ficar vazio.';
   if (on === undefined && mrr === undefined) return null;
-  const net = allocateMoney(target - s.startMrr!, annualDistributionWeights(s));
+  const net = annualNetGains(target, s);
   const others = s.shares!.slice(1).reduce((a, b) => a + b, 0);
   for (let i = 0; i < 12; i++) {
     const newMrr = (cents(net[i]) + cents(s.churnMrr!) + cents(s.downsellMrr ?? 0)) / 100;
@@ -98,6 +101,8 @@ export function validateAnnual(target: number, s: Partial<AnnualSettings> | null
   }
   if (s.hireQuotas !== undefined && (!Array.isArray(s.hireQuotas) || s.hireQuotas.some(row => !Array.isArray(row) || row.length !== 12 || row.some(v => v != null && (!Number.isFinite(v) || v < 0))))) return 'As quotas das contratações devem ser valores não negativos nos 12 meses.';
   if (monthlyHires(s).some(v => v > 0) && !annualDistributionWeights(s).some(v => v > 0)) return 'A sazonalidade deve incluir pelo menos um mês com equipe disponível.';
+  const growth = growthIssue(target, s);
+  if (growth) return growth;
   if (s.fourBlueTicket != null && (!Number.isFinite(s.fourBlueTicket) || s.fourBlueTicket <= 0)) return 'Informe um ticket de Parcerias positivo ou deixe vazio.';
   if (s.targetCoverage != null && (!Number.isFinite(s.targetCoverage) || s.targetCoverage <= 0)) return 'A cobertura alvo do pipeline deve ser positiva.';
   if (s.quotaWindowMonths != null && (!Number.isInteger(s.quotaWindowMonths) || s.quotaWindowMonths < 1 || s.quotaWindowMonths > 24)) return 'A janela de histórico das quotas deve ficar entre 1 e 24 meses.';
@@ -115,7 +120,7 @@ export const roundMrr = (v: number) => Math.round(v);
 export function normalizeAnnual(s: Partial<AnnualSettings>): Partial<AnnualSettings> {
   if (!s || typeof s !== 'object' || Array.isArray(s)) return {};
   const normalized = {...s, ...(Array.isArray(s.shares) ? {shares:s.shares.length===5?[...s.shares,0]:s.shares}:{}), ...(s.startMrr!=null?{startMrr:roundMrr(s.startMrr)}:{}), ...(s.churnMrr!=null?{churnMrr:roundMrr(s.churnMrr)}:{}), ...(s.downsellMrr!=null?{downsellMrr:roundMrr(s.downsellMrr)}:{}), ...(s.capacity!=null?{capacity:roundMrr(s.capacity)}:{})};
-  for (const key of ['weights','shares','sellerIds','campaignByMonth','campaignMrrByMonth','planMixByMonth','planTickets'] as const) if (!Array.isArray(normalized[key])) delete normalized[key];
+  for (const key of ['weights','growthPctByMonth','shares','sellerIds','campaignByMonth','campaignMrrByMonth','planMixByMonth','planTickets'] as const) if (!Array.isArray(normalized[key])) delete normalized[key];
   // Quotas de contratações que saíram do calendário são descartadas; antes do mês de entrada não há quota.
   if (Array.isArray(normalized.hireQuotas)) {
     const entries = monthlyHires(normalized).flatMap((n, i) => Array(Number.isInteger(n) && n > 0 ? n : 0).fill(i));
@@ -169,7 +174,7 @@ export function originSplitForMonth(s: Partial<AnnualSettings>, monthIndex: numb
 }
 export function buildAnnualPlan(year: number, target: number, s: AnnualSettings): PlanRow[] {
   const error = validateAnnual(target,s); if(error) throw new Error(error);
-  const net = allocateMoney(target-s.startMrr,annualDistributionWeights(s));
+  const net = annualNetGains(target,s);
   let start = cents(s.startMrr)/100;
   const downsell = cents(s.downsellMrr ?? 0)/100;
   return net.map((gain,i)=>{
@@ -192,6 +197,69 @@ export function headcountForMonth(s: Partial<AnnualSettings>, month: number, act
 /** Sazonalidade × equipe disponível; sem contratações, conserva os pesos originais. */
 export function annualDistributionWeights(s: Partial<AnnualSettings>): number[] {
   return (s.weights ?? []).map((weight, i) => weight * (monthlyHires(s).some(v => v > 0) ? headcountForMonth(s, i + 1) : 1));
+}
+/** Taxas travadas dos 12 meses; null = mês automático. */
+export function lockedGrowth(s: Partial<AnnualSettings>): Array<number | null> {
+  const g = Array.isArray(s.growthPctByMonth) ? s.growthPctByMonth : [];
+  return Array.from({ length: 12 }, (_, i) => (typeof g[i] === 'number' ? g[i] : null));
+}
+/** Ganhos mensais em centavos quando os meses automáticos dividem `autoCents` pela distribuição base. */
+function gainsWithLocks(s: Partial<AnnualSettings>, autoCents: number): number[] {
+  const locks = lockedGrowth(s);
+  const w = annualDistributionWeights(s).map((v, i) => (locks[i] == null ? v : 0));
+  const auto = autoCents > 0 && w.some(v => v > 0) ? allocateMoney(autoCents / 100, w).map(cents) : w.map(() => 0);
+  let mrr = cents(s.startMrr!);
+  return locks.map((p, i) => { const g = p == null ? auto[i] : Math.round(mrr * p / 100); mrr += g; return g; });
+}
+/** MRR de dezembro só com as taxas travadas, com os meses automáticos sem crescimento. */
+export function lockedRatesEndMrr(s: Partial<AnnualSettings>): number {
+  return (cents(s.startMrr!) + gainsWithLocks(s, 0).reduce((a, b) => a + b, 0)) / 100;
+}
+/**
+ * Crescimento líquido de cada mês. Mês com taxa travada cresce essa taxa sobre o MRR do mês anterior;
+ * os meses automáticos dividem o que falta para a meta de dezembro na proporção da distribuição base.
+ */
+export function annualNetGains(target: number, s: Partial<AnnualSettings>): number[] {
+  const locks = lockedGrowth(s);
+  const weights = annualDistributionWeights(s);
+  if (!locks.some(v => v != null)) return allocateMoney(target - s.startMrr!, weights);
+  const total = cents(target) - cents(s.startMrr!);
+  const autoSum = weights.reduce((a, v, i) => a + (locks[i] == null ? v : 0), 0);
+  const onlyLocked = lockedRatesEndMrr(s);
+  if (autoSum <= 0) {
+    const gains = gainsWithLocks(s, 0), residual = total - gains.reduce((a, b) => a + b, 0);
+    if (Math.abs(residual) > 100) throw new Error(`Com as taxas informadas, dezembro fecha em ${brl(onlyLocked)}, não na meta de ${brl(target)}. Deixe ao menos um mês no automático ou ajuste a meta de MRR.`);
+    gains[11] += residual;
+    return gains.map(v => v / 100);
+  }
+  if (cents(onlyLocked) > cents(target)) throw new Error(`Só com as taxas travadas, dezembro já fecha em ${brl(onlyLocked)}, acima da meta de ${brl(target)}. Reduza alguma taxa ou aumente a meta de MRR.`);
+  // O MRR final é linear no total dos meses automáticos: resolve e acerta os centavos.
+  let a = cents(s.startMrr!), b = 0;
+  locks.forEach((p, i) => { if (p == null) b += weights[i] / autoSum; else { a *= 1 + p / 100; b *= 1 + p / 100; } });
+  let auto = Math.max(0, Math.round((cents(target) - a) / b));
+  let gains = gainsWithLocks(s, auto);
+  for (let n = 0; n < 30; n++) {
+    const residual = total - gains.reduce((x, y) => x + y, 0);
+    if (!residual || auto + residual < 0) break;
+    auto += residual; gains = gainsWithLocks(s, auto);
+  }
+  const residual = total - gains.reduce((x, y) => x + y, 0);
+  if (residual) { let last = 11; while (last > 0 && !(locks[last] == null && weights[last] > 0)) last--; gains[last] += residual; }
+  return gains.map(v => v / 100);
+}
+function growthIssue(target: number, s: Partial<AnnualSettings>): string | null {
+  const g = s.growthPctByMonth;
+  if (g === undefined) return null;
+  if (!Array.isArray(g) || g.length !== 12 || g.some(v => v != null && (!Number.isFinite(v) || v < 0 || v > 100))) return 'Informe taxas de crescimento mensais entre 0% e 100%, ou deixe o mês no automático.';
+  try { annualNetGains(target, s); return null; } catch (e) { return e instanceof Error ? e.message : 'Taxas de crescimento inválidas.'; }
+}
+/** Taxa de crescimento (% a.m.) de cada mês do plano; null quando as premissas não fecham. */
+export function monthlyGrowthRates(target: number, s: Partial<AnnualSettings>): number[] | null {
+  try {
+    if (!Number.isFinite(s.startMrr) || s.startMrr! <= 0 || !Number.isFinite(target)) return null;
+    let mrr = s.startMrr!;
+    return annualNetGains(target, s).map(g => { const r = g / mrr * 100; mrr += g; return r; });
+  } catch { return null; }
 }
 export function capacityForMonth(target: number, headcount: number, capacity: number | null, rampPct: number) {
   if(capacity == null || capacity <= 0) return {available:null,coverage:null,required:null,gap:null};

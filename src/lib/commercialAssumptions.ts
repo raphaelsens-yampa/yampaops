@@ -7,7 +7,7 @@ import type { PlanRow } from './commercialPlan';
 import { PLAN_FAMILY_NAMES } from './planFamilies';
 import { DEFAULT_TRACKS, SCENARIOS, type ExpansionTrack } from './baseExpansion';
 import {
-  ORIGIN_LABELS, buildAnnualPlan, capacityForMonth, headcountForMonth, monthlyHires, originSplitForMonth, roundMrr, validateAnnual,
+  ORIGIN_LABELS, buildAnnualPlan, lockedGrowth, monthlyGrowthRates, capacityForMonth, headcountForMonth, monthlyHires, originSplitForMonth, roundMrr, validateAnnual,
   type AnnualSettings, type ExpansionAssumptions,
 } from './commercialTopDown';
 
@@ -119,7 +119,7 @@ export interface AssumptionItem {
 
 /** Campos salvos que precisam aparecer na aba Premissas. */
 export const ASSUMPTION_SETTING_KEYS: Array<keyof AnnualSettings | 'target'> = [
-  'target', 'startMrr', 'churnMrr', 'downsellMrr', 'weights', 'shares', 'fourBlueTicket', 'sellerIds', 'capacity',
+  'target', 'startMrr', 'churnMrr', 'downsellMrr', 'growthPctByMonth', 'shares', 'fourBlueTicket', 'sellerIds', 'capacity',
   'rampPct', 'hiresByMonth', 'quotaWindowMonths', 'funnelId', 'expansion', 'commercialArpa', 'freetrialSalesPct', 'campaignLeadSalesPct', 'campaignCpl',
   'campaignByMonth', 'planMixByMonth', 'planTickets',
 ];
@@ -177,12 +177,13 @@ export function buildAssumptionCatalog(ctx: AssumptionContext): AssumptionItem[]
   const MON = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   const mixJan = s.planMixByMonth?.[0];
   const sameMix = !!s.planMixByMonth && s.planMixByMonth.every((row) => row.join('|') === mixJan?.join('|'));
+  const rates = monthlyGrowthRates(draft.target, s), locks = lockedGrowth(s);
   return [
     { id: 'target', group: G.meta, label: `Meta de MRR em 31/12/${year}`, value: money(draft.target), source: 'Informada', editable: true, settingsKey: 'target', impact: 'Ponto de chegada do plano: define o crescimento líquido do ano e o New MRR necessário.' },
     { id: 'startMrr', group: G.meta, label: `MRR inicial em 01/01/${year}`, value: money(s.startMrr), source: 'Informada', editable: true, settingsKey: 'startMrr', impact: 'Ponto de partida: quanto menor a base, maior o crescimento líquido a distribuir.' },
     { id: 'churnMrr', group: G.meta, label: 'Churn MRR mensal previsto', value: money(s.churnMrr), source: 'Informada', editable: true, settingsKey: 'churnMrr', impact: 'Somado ao crescimento líquido de cada mês para chegar ao New MRR necessário.' },
     { id: 'downsellMrr', group: G.meta, label: 'Downsell MRR mensal previsto', value: money(s.downsellMrr ?? 0), source: 'Informada', editable: true, settingsKey: 'downsellMrr', impact: 'Saída mensal separada do Churn MRR; somada ao crescimento líquido e ao churn para definir as entradas necessárias.' },
-    { id: 'weights', group: G.saz, label: 'Pesos mensais do crescimento líquido', value: (s.weights || []).join(' · '), source: 'Informada', editable: true, settingsKey: 'weights', impact: 'Distribui o crescimento líquido por sazonalidade × equipe disponível. Com a mesma equipe, peso 2 recebe o dobro; peso 0 cobre só o churn.' },
+    { id: 'growthPctByMonth', group: G.saz, label: 'Taxa de crescimento por mês (% a.m.)', value: rates ? MON.map((m, i) => `${m} ${pct(rates[i])}${locks[i] != null ? ' (travado)' : ''}`).join(' · ') : '—', source: locks.some((v) => v != null) ? 'Informada' : 'Calculada', editable: true, settingsKey: 'growthPctByMonth', impact: 'Crescimento do MRR sobre o mês anterior. Vem preenchida com a distribuição atual do plano; ao informar a taxa de um mês ela fica travada e os demais meses se recalculam na mesma proporção para fechar a meta de dezembro.' },
     { id: 'campaignByMonth', group: G.saz, label: 'Campanha no mês e MRR esperado', value: MON.map((m, i) => `${m}: ${(s.campaignByMonth?.[i] ?? true) ? (s.campaignMrrByMonth?.[i] == null ? 'Sim' : `Sim, ${money(s.campaignMrrByMonth[i])}`) : 'Não'}`).join(' · '), source: 'Informada', editable: true, settingsKey: 'campaignByMonth', impact: 'Mês com campanha: o MRR informado vai para “Novo · Campanha” e o restante do New MRR é dividido entre as outras origens. Mês sem campanha zera “Novo · Campanha” e redistribui a meta do mês pelas outras origens, na proporção do split. O New MRR do mês não muda.' },
     ...ORIGIN_LABELS.map((label, i): AssumptionItem => ({ id: `share_${i}`, group: G.split, label, value: pct(s.shares?.[i]), source: 'Informada', editable: true, settingsKey: 'shares', impact: i === 3 ? 'Parte do New MRR vinda de upsell; alimenta a meta de Upsell do plano.' : 'Parte do New MRR de cada mês atribuída a esta origem.' })),
     { id: 'fourBlueTicket', group: G.split, label: 'Ticket médio Origem Parcerias (4blue e outros)', value: money(s.fourBlueTicket), source: 'Informada', editable: true, settingsKey: 'fourBlueTicket', impact: 'Converte o MRR da Origem Parcerias (4blue e outros) em quantidade estimada de clientes.' },

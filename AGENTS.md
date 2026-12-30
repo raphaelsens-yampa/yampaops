@@ -19,7 +19,7 @@
 - Conversions count only when `stripe_conversions.payment_status = 'paid'` (set by stripe-webhook and the daily stripe-payment-reconcile job via `_shared/paymentStatus.ts`), so subscriptions created with failed/pending first payments never inflate any panel.
 - Origin filters (Yampa/4blue) use each customer's own origin (`origin_monthly_realized`, `origin_daily_shares`, `stripeConversionOrigin`; unmarked Stripe = Yampa); never `metas_price_daily`.
 - Resultado Projetado = foto oficial do Metabase do dia da consulta (`metas_snapshot_diario` total_mrr/ativos; origens rateadas pela última foto por cliente) + conversões pagas/recuperações desde a foto + média diária de vendas novas pagas dos últimos 5 dias úteis anteriores a hoje − pré-churn até amanhã (excluindo recuperados/retidos/pagos), via função pura testada; leituras com fetchAllPaged.
-- Tabelas com controles de coluna mantêm ordenação, filtros por coluna e reordenação em helpers puros testados junto ao componente, e guardam a ordem e as colunas ocultas no navegador, para que os controles se repitam iguais em qualquer tela.
+- Tabelas com controles de coluna mantêm ordenação, filtros e reordenação em helpers puros testados, e guardam ordem e colunas ocultas no navegador, para repetir iguais em qualquer tela.
 - Tactical recovered MRR is reconciled per client against the active-paying snapshot before the recovery date; clients already in that base only preserve MRR and are excluded from the period MRR total, keeping it aligned with official MRR growth.
 - Panels keep their previous content mounted while refetching (the loading gate only fires on the first empty read), so background refreshes after a save never unmount open dialogs or tables the user is working in.
 - Potencial da Base (Planejamento Comercial) calcula toda projeção de upsell/cross-sell em `src/lib/baseExpansion.ts` (puro, testado) a partir da Carteira de CS ativa e da versão ativa da Precificação, para que preços e base nunca fiquem estáticos.
@@ -35,7 +35,7 @@
 - Access control lives in `src/lib/accessRegistry.ts`: every route, menu item, tab or sensitive action must use an area registered there (with optional `minRole`/`parent`) and be checked via `canView/canCreate/canEdit` (level permission AND role minimum); new features default to Admin-only until levels are configured, and `accessRegistry.test.ts` fails on unregistered areas or new literal role comparisons, so menu, routes and level editor never diverge.
 - RD Station CRM deals sync (`rd-crm-sync`, hourly, one invocation per pipeline) into the existing `ac_funnel_*` tables tagged `crm_source='rd'`, so screens read ActiveCampaign history plus RD without separate code paths.
 - Campaign pacing trend = declared `campaign_projections` spread over remaining campaign business days (Geral adds the auto non-campaign trend), so plans drive trend and cards.
-- Weekly report exports share one section list (`weeklyExport.ts`).
+- Weekly report exports share `weeklyExport.ts` sections.
 - New/recovered sales follow the Metabase novos pagantes/recuperados list per e-mail+month (other charges = renewal; missing = synthetic `metabase:`/`4blue:` rows): Metabase is the primary source.
 - Vindi sales: `vindi-sync` writes paid bills/cancellations into `stripe_conversions`/`stripe_churn_events` (`vindi_*` ids), so panels consolidate both gateways.
 
@@ -48,3 +48,4 @@
 - Commercial planning assumptions come from one pure catalog (`commercialAssumptions.ts`) and one page-level draft saved in the annual plan settings; Metas only compares plan × official goal read-only, never writing official goals.
 - Planning monthly origin splits use `originSplitForMonth`; plan/seller goals derive from it (`planGoalDistribution.ts`), conserving New MRR.
 - Planned-hire quotas live in annual plan settings (`hireQuotas`), not `commercial_plan_quotas`; `annualQuotas.ts` owns hire columns, stages and the save lock.
+- Plan net gains: `annualNetGains`; `growthPctByMonth` locks rates, the rest follows `weights`.

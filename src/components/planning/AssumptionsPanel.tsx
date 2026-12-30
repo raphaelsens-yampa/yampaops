@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { monthlyHires, roundMrr, suggestedCampaignMrr, type AnnualSettings } from "@/lib/commercialTopDown";
 import { HiringCalendar } from './HiringCalendar';
+import { GrowthRateEditor } from './GrowthRateEditor';
 import { CampaignCalendar } from './CampaignCalendar';
 import { PlanMixEditor } from './PlanMixEditor';
 import { PLAN_FAMILY_NAMES } from '@/lib/planFamilies';
@@ -76,17 +77,7 @@ export function AssumptionsPanel(props: Props) {
       case "startMrr": return num(item.label, s.startMrr, (v) => onPatch({ startMrr: v }), { money: true });
       case "churnMrr": return num(item.label, s.churnMrr, (v) => onPatch({ churnMrr: v }), { money: true });
       case "downsellMrr": return num(item.label, s.downsellMrr ?? 0, (v) => onPatch({ downsellMrr: Number.isNaN(v) ? 0 : v }), { money: true });
-      case "weights":
-        return (
-          <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 min-w-[220px]">
-            {MONTHS.map((m, i) => (
-              <label key={m} className="text-[11px] text-muted-foreground">
-                {m}
-                {num(`Peso ${m}`, s.weights[i], (v) => onPatch({ weights: s.weights.map((w, j) => (i === j ? v : w)) }), { width: "w-full px-1 text-center" })}
-              </label>
-            ))}
-          </div>
-        );
+      case "growthPctByMonth": return <GrowthRateEditor target={draft.target} settings={s} onChange={(v) => onPatch({ growthPctByMonth: v })} onTarget={props.onTarget} />;
       case "fourBlueTicket": return num(item.label, s.fourBlueTicket ?? null, (v) => onPatch({ fourBlueTicket: Number.isNaN(v) ? null : v }), { money: true });
       case "sellerIds":
         return (
